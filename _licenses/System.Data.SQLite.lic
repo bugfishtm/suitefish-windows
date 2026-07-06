@@ -1,0 +1,31 @@
+Suitefish Windows - Third-Party License
+=======================================
+
+Library    : System.Data.SQLite
+Version    : 1.0.118
+Authors    : SQLite Development Team
+Copyright  : Public Domain (Copyright (c) 2004-2008 Hipp, Wyrick & Company, Inc.)
+Project    : https://system.data.sqlite.org/
+License    : Public Domain
+Reference  : https://www.sqlite.org/copyright.html
+Usage      : ADO.NET provider for SQLite. Redistributed as System.Data.SQLite.dll,
+             System.Data.SQLite.EF6.dll and the native SQLite.Interop.dll.
+             Includes the packages System.Data.SQLite.Core, System.Data.SQLite.EF6
+             and Stub.System.Data.SQLite.Core.NetStandard (all Public Domain).
+
+------------------------------------------------------------------------
+
+System.Data.SQLite Is Public Domain
+
+The System.Data.SQLite source code and the underlying SQLite database engine
+have been dedicated to the public domain by the authors. Anyone is free to
+copy, modify, publish, use, compile, sell, or distribute the original code,
+either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+
+The public domain dedication is expressed by the following blessing that
+appears in the source code:
+
+    May you do good and not evil.
+    May you find forgiveness for yourself and forgive others.
+    May you share freely, never taking more than you give.

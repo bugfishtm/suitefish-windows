@@ -67,6 +67,25 @@ namespace suitefish
         private Sqlite sqlite;
         private ContextMenuStrip contextMenuStrip;
         private NotifyIcon notifyIcon;
+
+        ////////////////////////////////////////////////////////////
+        /// Shared HTTP client
+        ////////////////////////////////////////////////////////////
+        // A single HttpClient is reused for the whole process lifetime. Creating a
+        // new HttpClient per request (as the old code did) leaks sockets in
+        // TIME_WAIT and can exhaust the connection pool under repeated refreshes.
+        private static readonly HttpClient sf_http = CreateHttpClient();
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Suitefish-Windows/" + SF_VERSION_CR);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json, */*");
+            return client;
+        }
         private System.Windows.Forms.Timer timer_library_update = new System.Windows.Forms.Timer();
         private System.Windows.Forms.Timer timer_software_update = new System.Windows.Forms.Timer();
 
@@ -78,7 +97,7 @@ namespace suitefish
         ////////////////////////////////////////////////////////////
         /// Software Version and Variables
         ////////////////////////////////////////////////////////////
-        const string SF_VERSION_CR = "1.0.4";
+        const string SF_VERSION_CR = "1.0.1";
         private string constant_default_server = "https://suitefish.com";
 
         ////////////////////////////////////////////////////////////
@@ -542,7 +561,7 @@ namespace suitefish
             labelTask2.Text = translateKey("download") + ": " + foldervalue;
             progressBar1.Value = 40;
             // Download the new Package
-            await SF_DownloadFile(setting_server_store + "/_store/module/" + op_temp.Text + "-" + lver + ".zip", downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
+            await SF_DownloadFile(resolve_download_url(op_temp.Text, lver), downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
             labelTask2.Text = translateKey("extract") + ": " + foldervalue;
             progressBar1.Value = 60;
             // Extract the new Package
@@ -764,6 +783,37 @@ namespace suitefish
             timer_library_update.Start();
         }
 
+        ////////////////////////////////////////////////////////////
+        // Resolve a module's download URL.
+        //
+        // The store server (fetch.php) provides "mod_download_url" per module,
+        // mirroring the Android API's "app_download_url". When present it is used
+        // verbatim; otherwise we fall back to the legacy convention
+        // <store>/_store/module/<identifier>-<version>.zip so older servers that
+        // do not yet return the field keep working.
+        ////////////////////////////////////////////////////////////
+        private string resolve_download_url(string rname, string version)
+        {
+            foreach (var element in current_store_list)
+            {
+                if (element.ValueKind != JsonValueKind.Object) continue;
+                if (element.TryGetProperty("mod_rname", out JsonElement rnameElement)
+                    && (rnameElement.GetString() ?? "") == rname)
+                {
+                    if (element.TryGetProperty("mod_download_url", out JsonElement urlElement))
+                    {
+                        string url = urlElement.GetString() ?? "";
+                        if (!string.IsNullOrWhiteSpace(url))
+                        {
+                            return url;
+                        }
+                    }
+                    break;
+                }
+            }
+            return setting_server_store + "/_store/module/" + rname + "-" + version + ".zip";
+        }
+
         private async void store_download_package(ListViewItem item)
         {
 
@@ -804,34 +854,52 @@ namespace suitefish
             // The text of the third column, etc. (second subitem)
             string versionvalue = item.SubItems.Count > 3 ? item.SubItems[3].Text : string.Empty;
 
-            // Download the File
-            await SF_DownloadFile(setting_server_store + "/_store/module/" + item.Text + "-" + versionvalue + ".zip", downloadfolderPath + "\\" + item.Text + "-" + versionvalue + ".zip");
-
-            // Extract the Folder
-            SF_Extract(downloadfolderPath + "\\" + item.Text + "-" + versionvalue + ".zip", extractfolderPath + "\\" + item.Text + "-" + versionvalue + "");
-
-            int counterfolder = 100000;
-            while (Directory.Exists(finalfolder + "\\" + counterfolder))
+            try
             {
-                counterfolder = counterfolder + 1;
+                // Download the File
+                bool downloaded = await SF_DownloadFile(resolve_download_url(item.Text, versionvalue), downloadfolderPath + "\\" + item.Text + "-" + versionvalue + ".zip");
+                if (!downloaded)
+                {
+                    // SF_DownloadFile already reported the failure on labelTask2.
+                    return;
+                }
+
+                // Extract the Folder
+                if (!SF_Extract(downloadfolderPath + "\\" + item.Text + "-" + versionvalue + ".zip", extractfolderPath + "\\" + item.Text + "-" + versionvalue + ""))
+                {
+                    // SF_Extract already reported the failure on labelTask2.
+                    return;
+                }
+
+                int counterfolder = 100000;
+                while (Directory.Exists(finalfolder + "\\" + counterfolder))
+                {
+                    counterfolder = counterfolder + 1;
+                }
+
+                // Move Folder
+                Directory.Move(extractfolderPath + "\\" + item.Text + "-" + versionvalue + "\\" + item.Text, finalfolder + "\\" + counterfolder);
             }
+            catch (Exception ex)
+            {
+                labelTask2.ForeColor = Color.FromArgb(255, 128, 0);
+                labelTask2.Text = translateKey("error") + ": " + ex.Message;
+            }
+            finally
+            {
+                ////////////////////////////////////////////////////////////
+                // OP Running = False (always, even on error)
+                ////////////////////////////////////////////////////////////
+                op_running = false;
 
-            // Move Folder
-            Directory.Move(extractfolderPath + "\\" + item.Text + "-" + versionvalue + "\\" + item.Text, finalfolder + "\\" + counterfolder);
-
-            ////////////////////////////////////////////////////////////
-            // OP Running = True
-            ////////////////////////////////////////////////////////////
-            op_running = false;
-
-            ////////////////////////////////////////////////////////////
-            // Progress Display
-            ////////////////////////////////////////////////////////////
-            ///
-            timer_library_update = new System.Windows.Forms.Timer();
-            timer_library_update.Interval = 10000; // 2 seconds
-            timer_library_update.Tick += Timer_Tick2;
-            timer_library_update.Start();
+                ////////////////////////////////////////////////////////////
+                // Progress Display
+                ////////////////////////////////////////////////////////////
+                timer_library_update = new System.Windows.Forms.Timer();
+                timer_library_update.Interval = 10000; // 2 seconds
+                timer_library_update.Tick += Timer_Tick2;
+                timer_library_update.Start();
+            }
         }
 
         ////////////////////////////////////////////////////////////
@@ -2583,7 +2651,8 @@ namespace suitefish
             labelTask2.Text = translateKey("op_download_start");
             try
             {
-                using (HttpClient client = new HttpClient())
+                // Reuse the shared, process-wide HttpClient (do not dispose it).
+                HttpClient client = sf_http;
                 {
                     using (var response = await client.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead))
                     {
@@ -2708,7 +2777,7 @@ namespace suitefish
             labelUpdate.Visible = true;
             labelUpdate.ForeColor = Color.LightBlue;
             labelUpdate.Text = translateKey("lupdate_loading");
-            JsonElement[] json_software = await SF_GetJsonUpdate(setting_server_update + "/_api/v1.php?api_action=store_software_latest");
+            JsonElement[] json_software = await SF_GetJsonUpdate(setting_server_update + "/_api/_windows/update.php");
 
             if (SF_DEBUG_CR)
             {
@@ -2781,7 +2850,7 @@ namespace suitefish
             labelServer.Visible = true;
             labelServer.ForeColor = Color.LightBlue;
             labelServer.Text = translateKey("llupdate_loading");
-            json_software = await SF_GetJson(setting_server_store + "/_api/v1.php?api_action=store_mod_list_sw");
+            json_software = await SF_GetJson(setting_server_store + "/_api/_windows/fetch.php");
 
             if (SF_DEBUG_CR)
             {
@@ -2869,6 +2938,15 @@ namespace suitefish
                     else
                     {
                         item.SubItems.Add(translateKey("unknown"));
+                    }
+
+                    // Server-provided image URL (mirrors the Android "app_image_url").
+                    // Carried on the item's Tag so it is available if/when the store
+                    // list gains a thumbnail column. The download URL is resolved
+                    // separately via resolve_download_url().
+                    if (element.TryGetProperty("mod_image_url", out JsonElement modImageUrlElement))
+                    {
+                        item.Tag = modImageUrlElement.GetString() ?? "";
                     }
 
                     listStore.Items.Add(item);
@@ -3107,7 +3185,8 @@ namespace suitefish
 
             try
             {
-                using (HttpClient client = new HttpClient())
+                // Reuse the shared, process-wide HttpClient (do not dispose it).
+                HttpClient client = sf_http;
                 {
                     // 1. Fetch JSON from URL
                     HttpResponseMessage response = await client.GetAsync(url);
@@ -3182,7 +3261,8 @@ namespace suitefish
 
             try
             {
-                using (HttpClient client = new HttpClient())
+                // Reuse the shared, process-wide HttpClient (do not dispose it).
+                HttpClient client = sf_http;
                 {
                     // 1. Fetch JSON from URL
                     HttpResponseMessage response = await client.GetAsync(url);
