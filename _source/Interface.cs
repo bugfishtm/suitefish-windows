@@ -98,7 +98,7 @@ namespace suitefish
         /// Software Version and Variables
         ////////////////////////////////////////////////////////////
         const string SF_VERSION_CR = "1.0.1";
-        private string constant_default_server = "https://suitefish.com";
+        private string constant_default_server = "https://store.suitefish.com";
 
         ////////////////////////////////////////////////////////////
         /// Software Settings

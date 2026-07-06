@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCopyrightAttribute("Open Source License")]
 [assembly: System.Reflection.AssemblyDescriptionAttribute("Suitefish software downloader and manager tool.")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.1")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.1+d190b39ffdaa4cc8548d6a87d90bd7f051dfccde")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.1+323a0fd5fb122c579d92399a5c0167b762596d9c")]
 [assembly: System.Reflection.AssemblyProductAttribute("Suitefish")]
 [assembly: System.Reflection.AssemblyTitleAttribute("suitefish")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.1")]
