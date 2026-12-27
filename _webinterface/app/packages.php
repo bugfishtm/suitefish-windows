@@ -1,6 +1,8 @@
 <?php
 /**
  * Reads uploaded packages and turns them into what the clients can install.
+ * A Suitefish module (see module.php) already is what the clients need, so it is
+ * delivered exactly as uploaded whenever that is possible.
  *
  * Rules that come from the Windows client (Interface.cs):
  *  - the ZIP must contain one folder named exactly like the identifier
@@ -53,37 +55,50 @@ function open_zip(string $path): ZipArchive
     return $zip;
 }
 
+/** All files of a ZIP as index => path, without folders and macOS leftovers. */
+function zip_names(ZipArchive $zip): array
+{
+    $names = [];
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $name = preg_replace('~^(\./)+~', '', str_replace('\\', '/', (string) $zip->getNameIndex($i)));
+        if ($name !== '' && !str_ends_with($name, '/') && !preg_match('~(^|/)(__MACOSX/|\.DS_Store$)~', $name)) {
+            $names[$i] = $name;
+        }
+    }
+    return $names;
+}
+
+/** The folder that contains all these files, as "name/", or "". */
+function common_folder(array $names): string
+{
+    $top = explode('/', (string) reset($names))[0] . '/';
+    foreach ($names as $name) {
+        if (!str_starts_with($name, $top)) {
+            return '';
+        }
+    }
+    return $top;
+}
+
 /**
  * Lists the files of a ZIP as index => relative path, without a single wrapping
  * folder and without macOS leftovers. Refuses names Windows cannot create.
  */
 function zip_files(ZipArchive $zip): array
 {
-    $files = [];
-    for ($i = 0; $i < $zip->numFiles; $i++) {
-        $stat = $zip->statIndex($i);
-        $name = preg_replace('~^(\./)+~', '', str_replace('\\', '/', $stat['name']));
-        if (str_ends_with($name, '/') || $name === '' || preg_match('~(^|/)(__MACOSX/|\.DS_Store$)~', $name)) {
-            continue;
-        }
-        if (($stat['encryption_method'] ?? 0) !== 0) {
+    $files = zip_names($zip);
+    foreach ($files as $i => $name) {
+        if (($zip->statIndex($i)['encryption_method'] ?? 0) !== 0) {
             throw new UserError('This archive is password protected. Upload it without a password.');
         }
         if (preg_match('~[\x00-\x1f<>:"|?*]|^/|//|(^|/)[^/]*[. ](/|$)~', $name)) {
             throw new UserError('The archive contains a file name that Windows cannot create: ' . cut(preg_replace('/[^\x20-\x7e]/', '?', $name), 120));
         }
-        $files[$i] = $name;
     }
     if (!$files) {
         throw new UserError('This archive contains no files.');
     }
-    $top = explode('/', reset($files))[0] . '/';
-    foreach ($files as $name) {
-        if (!str_starts_with($name, $top)) {
-            $top = '';
-            break;
-        }
-    }
+    $top = common_folder($files);
     $seen = [];
     foreach ($files as $i => $name) {
         $files[$i] = $name = substr($name, strlen($top));
@@ -117,16 +132,49 @@ function make_version_php(array $values): string
 {
     $lines = "<?php\n// Written by the Suitefish web interface.\n";
     foreach ($values as $key => $value) {
-        // No character may end the string early, in PHP or in the client's parser.
-        $value = str_replace(['\\', '"'], ['', "'"], preg_replace('/\s+/', ' ', trim($value)));
-        $value = preg_replace('/\$(?=[A-Za-z_{])|(?<=\{)\$/', '', $value); // no PHP variables, but "$5" stays
-        $value = str_replace("';", "' ;", $value);
-        if (in_array($key, ['author', 'license'], true)) {
-            $value = str_replace('/', '-', $value); // the client cuts everything before a slash
-        }
-        $lines .= '$x["' . $key . '"] = "' . $value . "\";\n";
+        $lines .= '$x["' . $key . '"] = "' . version_value($key, $value) . "\";\n";
     }
     return $lines;
+}
+
+/** A value that neither PHP nor the client's parser can misread between double quotes. */
+function version_value(string $key, string $value): string
+{
+    $value = str_replace(['\\', '"'], ['', "'"], preg_replace('/\s+/', ' ', trim($value)));
+    $value = preg_replace('/\$(?=[A-Za-z_{])|(?<=\{)\$/', '', $value); // no PHP variables, but "$5" stays
+    $value = str_replace("';", "' ;", $value);
+    if (in_array($key, ['author', 'license'], true)) {
+        $value = str_replace('/', '-', $value); // the client cuts everything before a slash
+    }
+    return $value;
+}
+
+/**
+ * Changes only the given values of an existing version.php and keeps everything
+ * else as its author wrote it. Values that already say the same are not touched.
+ */
+function patch_version_php(string $php, array $values): string
+{
+    $new = $php;
+    $check = [];
+    $now = parse_version_php($php);
+    foreach ($values as $key => $value) {
+        $isText = isset(MODULE_DETAILS[$key]);
+        $said = $now[$key] ?? '';
+        if (($isText ? module_text($said, MODULE_DETAILS[$key]) : $said) === $value) {
+            continue;
+        }
+        $check[$key] = $value = version_value($key, $value);
+        $line = '$x["' . $key . '"] = "' . $value . '";';
+        $new = preg_replace_callback('/\$x\[\s*["\']' . $key . '["\']\s*\]\s*=(?:[^;"\']++|' . PHP_STRING . ')*+;/s', fn (): string => $line, $new, -1, $count);
+        if (!$count) {
+            $new = preg_replace('/\?>\s*$/', '', $new) . "\n" . $line . "\n";
+        }
+    }
+    // If this file is written in a way we did not expect, write a plain one instead.
+    return array_diff_assoc($check, parse_version_php($new)) === []
+        ? $new
+        : make_version_php($values + array_filter($now, fn ($k) => preg_match('/^[A-Za-z0-9_-]+$/', (string) $k), ARRAY_FILTER_USE_KEY));
 }
 
 // ---- Windows modules ------------------------------------------------------------
@@ -136,21 +184,22 @@ function inspect_windows(string $path, bool $readVersion = false): array
 {
     $zip = open_zip($path);
     $files = zip_files($zip);
-    $info = ['meta' => [], 'executables' => [], 'folders' => [], 'file_version' => ''];
+    $info = ['meta' => [], 'version_php' => '', 'executables' => [], 'folders' => [], 'file_version' => ''];
     foreach ($files as $i => $name) {
-        if (strtolower($name) === 'version.php' && $zip->statIndex($i)['size'] < 262144) {
-            $info['meta'] = array_filter(parse_version_php((string) $zip->getFromIndex($i)), fn ($v) => preg_match('//u', $v) === 1);
+        if (strtolower($name) === 'version.php' && $zip->statIndex($i)['size'] <= 262144) {
+            $info['version_php'] = (string) $zip->getFromIndex($i);
+            $info['meta'] = array_filter(parse_version_php($info['version_php']), fn ($v) => preg_match('//u', $v) === 1);
         }
         if (preg_match('/\.(exe|msi|bat|cmd)$/i', $name)) {
             $info['executables'][$i] = $name;
         }
         if (str_contains($name, '/')) {
-            $folder = explode('/', $name)[0];
-            if (!in_array(strtolower($folder), KEPT_FOLDERS, true)) {
-                $info['folders'][$folder] = true;
-            }
+            $info['folders'][explode('/', $name)[0]] = true;
         }
     }
+    // Left are the folders the software needs, but would lose with an update.
+    $harmless = array_merge(KEPT_FOLDERS, isset($info['meta']['rname']) ? MODULE_INFO_FOLDERS : []);
+    $info['folders'] = array_filter($info['folders'], fn ($f) => !in_array(strtolower((string) $f), $harmless, true), ARRAY_FILTER_USE_KEY);
     // Files closest to the top are the most likely programs.
     uasort($info['executables'], fn ($a, $b) => [substr_count($a, '/'), !preg_match('/\.exe$/i', $a), $a] <=> [substr_count($b, '/'), !preg_match('/\.exe$/i', $b), $b]);
     foreach ($readVersion ? $info['executables'] : [] as $i => $name) {
@@ -217,6 +266,7 @@ function build_windows(string $source, string $target, array $item, string $vers
     $ident = $item['ident'];
     $info = inspect_windows($source);
     $launcher = 'Start-' . $ident . '.cmd';
+    $isModule = isset($info['meta']['rname']) && preg_match('//u', $info['version_php']);
     $needsLauncher = $executable !== '' && ($info['folders'] || str_contains($executable, '/'));
     if ($needsLauncher && ($layout === 'plain' || !preg_match('~^[A-Za-z0-9 ._/()+-]+$~', $executable))) {
         $needsLauncher = false;
@@ -232,32 +282,42 @@ function build_windows(string $source, string $target, array $item, string $vers
         $notes[] = 'No program (.exe, .msi, .bat, .cmd) was found, so the client has nothing to start.';
     }
 
+    $values = [
+        'rname' => $ident,
+        'name' => $item['name'],
+        'description' => $item['description'],
+        'version' => $version,
+        'author' => $item['author'],
+        'license' => $item['license'],
+        'software_executable' => $needsLauncher ? $launcher : $executable,
+    ];
+    // Extra values of an existing version.php are kept.
+    $versionPhp = $isModule ? patch_version_php($info['version_php'], $values)
+        : make_version_php($values + array_filter($info['meta'], fn ($k) => preg_match('/^[A-Za-z0-9_-]+$/', (string) $k), ARRAY_FILTER_USE_KEY));
+    if (!$needsLauncher && $versionPhp === $info['version_php'] && all_inside($source, $ident)) {
+        copy_or_fail($source, $target);
+        $notes[] = 'Delivered exactly as uploaded.';
+        return $notes;
+    }
+
+    $replaced = fn (string $f): bool => str_contains($f, '/') && in_array(explode('/', $f)[0], $info['folders'], true);
     $part = $target . '.part';
     $inner = $target . '.folders';
     try {
         if ($needsLauncher && $info['folders']) {
             // sf-folders.zip: a copy that keeps only the subfolders.
             copy_or_fail($source, $inner);
-            rebuild_zip($inner, fn (string $f): ?string => is_replaced_folder($f) ? $f : null);
+            rebuild_zip($inner, fn (string $f): ?string => $replaced($f) ? $f : null);
         }
         copy_or_fail($source, $part);
         $drop = array_map('strtolower', ['version.php', FOLDER_ARCHIVE, $launcher]);
-        rebuild_zip($part, function (string $f) use ($ident, $needsLauncher, $drop): ?string {
-            if (in_array(strtolower($f), $drop, true) || ($needsLauncher && is_replaced_folder($f))) {
+        rebuild_zip($part, function (string $f) use ($ident, $needsLauncher, $drop, $replaced): ?string {
+            if (in_array(strtolower($f), $drop, true) || ($needsLauncher && $replaced($f))) {
                 return null;
             }
             return $ident . '/' . $f;
-        }, function (ZipArchive $zip) use ($ident, $item, $version, $executable, $needsLauncher, $launcher, $inner, $info): void {
-            // Extra values of an existing version.php are kept.
-            $zip->addFromString($ident . '/version.php', make_version_php([
-                'rname' => $ident,
-                'name' => $item['name'],
-                'description' => $item['description'],
-                'version' => $version,
-                'author' => $item['author'],
-                'license' => $item['license'],
-                'software_executable' => $needsLauncher ? $launcher : $executable,
-            ] + array_filter($info['meta'], fn ($k) => preg_match('/^[A-Za-z0-9_-]+$/', (string) $k), ARRAY_FILTER_USE_KEY)));
+        }, function (ZipArchive $zip) use ($ident, $version, $versionPhp, $executable, $needsLauncher, $launcher, $inner, $info): void {
+            $zip->addFromString($ident . '/version.php', $versionPhp);
             if ($needsLauncher) {
                 $zip->addFromString($ident . '/' . $launcher, launcher_script($version, $executable, (bool) $info['folders']));
                 if ($info['folders']) {
@@ -279,9 +339,16 @@ function build_windows(string $source, string $target, array $item, string $vers
     return $notes;
 }
 
-function is_replaced_folder(string $file): bool
+/** Is every entry of this ZIP inside the folder $folder, spelled exactly like this? */
+function all_inside(string $path, string $folder): bool
 {
-    return str_contains($file, '/') && !in_array(strtolower(explode('/', $file)[0]), KEPT_FOLDERS, true);
+    $zip = open_zip($path);
+    $inside = true;
+    for ($i = 0; $i < $zip->numFiles && $inside; $i++) {
+        $inside = str_starts_with((string) $zip->getNameIndex($i), $folder . '/');
+    }
+    $zip->close();
+    return $inside;
 }
 
 function copy_or_fail(string $from, string $to): void

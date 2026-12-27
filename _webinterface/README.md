@@ -23,6 +23,10 @@ The Android app only accepts a server that uses **https** and sits at the top of
 
 This works on Apache with `mod_rewrite`, which most web hosts use. **nginx** and other servers ignore `.htaccess` files: there, point the domain (document root) at the `public` folder. If you can choose the document root on Apache, do the same, because then `app` and `data` are outside the website. The site refuses to start if the `data` folder would be open to everyone.
 
+## 🔄 Updating
+
+Replace the folders `app` and `public` on your server and **keep the `data` folder**. It holds your settings, users and uploads. The database is updated at the first visit; a copy of the old one stays in `data` as `suitefish-before-1.1.0.sqlite`. Modules that are already uploaded get their preview pictures at the same time.
+
 **Backup:** copy the `data` folder. It holds everything, including `secret.key`, without which 2FA stops working.
 
 ## 📱 Connect the clients
@@ -34,15 +38,28 @@ This works on Apache with `mod_rewrite`, which most web hosts use. **nginx** and
 | Windows | Settings: Software Store Server **and** Client Update Server | `https://store.example.com` |
 | Android | Custom server | `store.example.com` |
 
-## 📦 Windows modules
+## 📦 Modules
 
-Upload any ZIP. The folder structure and the `version.php` that the client needs are added for you; your original file is kept.
+Upload the module ZIP from the `_releases` folder of a module repository, for example `_swhash-1.0.zip` (Windows, `sf-sw-*`) or `_android-1.0.2.zip` (Android, `sf-an-*`). Nothing has to be typed in:
 
-The Windows client (1.0.1) can only start programs in the top folder of a module, and its update deletes subfolders without restoring them. For software with subfolders the package therefore gets a small launcher, `Start-<identifier>.cmd`. It unpacks the subfolders at the first start after an install or update. You can turn this off per version ("Without launcher"). The folders `__Config`, `__Persistent` and `__Output` are never touched by updates, so user data belongs there.
+| From the module | Used for |
+|----|----|
+| `preview.jpg` | Picture on the website and in the Android app. The Windows client (1.0.1) gets its address, but does not show pictures yet. |
+| `version.php` | Identifier, version, name, description, author, license and links |
+| `_changes/<version>.php` | "What is new" |
+| `_lang/<code>.php` | Name and description in other languages |
+| `app.apk` | (Android) the app. Package name and version are read from it. |
 
-## 📱 Android apps
+These details follow the version you deploy, also when you go back to an older one. Anything you change by hand in the admin area stays as you wrote it. A picture you upload replaces the `preview.jpg`.
 
-Upload an APK, or a ZIP with one APK inside. Package name and version are read from the app. Sign every version with the same key, otherwise Android refuses the update.
+**Windows:** the module is delivered exactly as uploaded. There are two exceptions:
+
+- If you change details by hand, the same values are changed in the `version.php`, because the client shows them from there.
+- If the software needs subfolders (such as `runtimes`), the package gets a small launcher, `Start-<identifier>.cmd`. The Windows client (1.0.1) deletes subfolders when it updates and does not restore them; the launcher unpacks them again at the next start. You can turn this off per version ("Without launcher"). `__Config`, `__Persistent` and `__Output` are never touched by updates, so user data belongs there.
+
+Any other ZIP works too: the folder and the `version.php` are added, and you enter the details by hand.
+
+**Android:** a plain APK works too. Clients compare the version inside the APK, so raise `versionName` for every release and put the new `app.apk` into the module. Sign every version with the same key, otherwise Android refuses the update.
 
 ## 🔒 Good to know
 

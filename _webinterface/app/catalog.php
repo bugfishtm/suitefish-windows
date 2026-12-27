@@ -11,18 +11,32 @@ const PLATFORMS = ['windows' => 'Windows', 'android' => 'Android'];
 
 // ---- Reading --------------------------------------------------------------------
 
+/**
+ * The picture of an entry i with its live version v: the one uploaded by hand,
+ * else the preview.jpg of the live version, else the newest one there is.
+ */
+const PICTURE_SQL = "COALESCE(NULLIF(i.icon, ''), NULLIF(v.preview, ''),
+    (SELECT p.preview FROM versions p WHERE p.item_id = i.id AND p.preview <> '' ORDER BY p.id DESC LIMIT 1), '')";
+
 /** Published entries with their live version, in the wanted language. */
 function live_items(string $platform, string $lang = '', string $kind = 'store'): array
 {
-    return db_all("SELECT i.id, i.kind, i.platform, i.ident, i.category, i.author, i.license, i.icon, i.featured,
+    return db_all("SELECT i.id, i.kind, i.platform, i.ident, i.category, i.author, i.license, i.featured,
+            " . PICTURE_SQL . " AS icon,
             COALESCE(NULLIF(t.name, ''), i.name) AS name,
             COALESCE(NULLIF(t.description, ''), i.description) AS description,
-            v.id AS version_id, v.version, v.size, v.sha256, v.changelog, v.file, v.source, v.notes, v.created_at AS version_at
+            v.id AS version_id, v.version, v.size, v.sha256, v.changelog, v.file, v.source, v.notes, v.meta, v.created_at AS version_at
         FROM items i
         JOIN versions v ON v.item_id = i.id AND v.live = 1
         LEFT JOIN item_i18n t ON t.item_id = i.id AND t.lang = ?
         WHERE i.kind = ? AND i.platform = ? AND i.published = 1
         ORDER BY i.featured DESC, name COLLATE NOCASE", [$lang, $kind, $platform]);
+}
+
+/** The preview.jpg of an entry, no matter if another picture was uploaded by hand. */
+function item_preview(int $itemId): string
+{
+    return (string) db_value("SELECT preview FROM versions WHERE item_id = ? AND preview <> '' ORDER BY live DESC, id DESC LIMIT 1", [$itemId]);
 }
 
 /** The Suitefish client itself, as offered on the home page. */
@@ -196,9 +210,9 @@ function clean_uploads(): void
 function check_ident(string $platform, string $ident): string
 {
     if ($platform === 'windows') {
-        // Becomes a folder name on the PC.
-        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/', $ident) || preg_match('/^(con|prn|aux|nul|com\d|lpt\d)$/i', $ident)) {
-            throw new UserError('The identifier needs 2 to 64 letters, digits, - or _ (for example "bookstack").');
+        // Becomes a folder name on the PC. Official modules start with "_".
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_-]{1,63}$/', $ident) || preg_match('/^(con|prn|aux|nul|com\d|lpt\d)$/i', $ident)) {
+            throw new UserError('The identifier needs 2 to 64 letters, digits, - or _ (for example "_swhash").');
         }
     } elseif (!preg_match('/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/', $ident)) {
         throw new UserError('The package name must look like "com.example.app".');
@@ -232,29 +246,25 @@ function find_item(int $id): array
 /** Creates an entry; empty fields are filled from the package if there is one. */
 function create_item(string $platform, array $fields, ?array $package): int
 {
-    $made = [];
     if ($package) {
-        if ($platform === 'windows') {
-            $meta = inspect_windows($package[0])['meta'];
-            $made = [
-                'ident' => $meta['rname'] ?? '', 'name' => $meta['name'] ?? '', 'description' => $meta['description'] ?? '',
-                'author' => $meta['author'] ?? '', 'license' => $meta['license'] ?? '',
-            ];
-        } else {
+        $module = read_module($package[0]);
+        check_module_type($module, $platform);
+        $ident = $module['rname'] ?? '';
+        if ($platform === 'android') {
             $apk = $package[0] . '.apk';
             try {
-                $made = ['ident' => inspect_apk(unwrap_apk($package[0], $apk) ? $apk : $package[0])['package']];
+                $ident = inspect_apk(unwrap_apk($package[0], $apk) ? $apk : $package[0])['package'];
             } finally {
                 @unlink($apk);
             }
-            if ($fields['ident'] !== '' && $fields['ident'] !== $made['ident']) {
-                throw new UserError('The app in this file is "' . $made['ident'] . '", not "' . $fields['ident'] . '".');
-            }
         }
-    }
-    foreach ($made as $key => $value) {
-        if ($fields[$key] === '') {
-            $fields[$key] = $value;
+        // Installed software is recognised by its identifier, so it cannot be renamed here.
+        if ($fields['ident'] !== '' && $ident !== '' && $fields['ident'] !== $ident) {
+            throw new UserError('The identifier in this file is "' . $ident . '", not "' . $fields['ident'] . '". Leave the field empty to use it.');
+        }
+        $fields['ident'] = $fields['ident'] !== '' ? $fields['ident'] : $ident;
+        foreach ($module ? array_keys(MODULE_DETAILS) : [] as $key) {
+            $fields[$key] = $fields[$key] !== '' ? $fields[$key] : $module[$key];
         }
     }
     if ($fields['ident'] === '') {
@@ -282,11 +292,17 @@ function delete_item(array $item): void
     $versions = db_all('SELECT * FROM versions WHERE item_id = ?', [$item['id']]);
     db_run("DELETE FROM items WHERE id = ? AND kind = 'store'", [$item['id']]);
     foreach ($versions as $v) {
-        drop_file($v['file']);
-        drop_file($v['source']);
+        drop_version_files($v);
     }
     drop_image($item['icon']);
     audit('Entry deleted', PLATFORMS[$item['platform']] . ' ' . $item['ident']);
+}
+
+function drop_version_files(array $v): void
+{
+    drop_file($v['file']);
+    drop_file($v['source']);
+    drop_image($v['preview']);
 }
 
 // ---- Versions -----------------------------------------------------------------------
@@ -296,9 +312,13 @@ function add_version(array $item, array $package, string $version, string $execu
 {
     no_time_limit();
     [$path, $original] = $package;
-    $file = $source = '';
+    $file = $source = $preview = '';
     $notes = [];
     try {
+        $module = $item['kind'] === 'store' ? read_module($path) : null;
+        check_module_type($module, $item['platform']);
+        [$details, $i18n] = follow_module($item, $module, known_modules((int) $item['id']));
+        $changelog = $changelog !== '' ? $changelog : ($module['changelog'] ?? '');
         if ($item['platform'] === 'android') {
             $apk = $path . '.apk';
             $wrapped = unwrap_apk($path, $apk);
@@ -311,12 +331,19 @@ function add_version(array $item, array $package, string $version, string $execu
             if ($info['version'] !== '' && $version !== '' && $version !== $info['version']) {
                 $notes[] = 'Version ' . $info['version'] . ' was used, as stated in the app.';
             }
+            if ($module && $info['version'] !== '' && $module['version'] !== $info['version']) {
+                $notes[] = 'The version.php of this module says ' . ($module['version'] ?: 'nothing') . ', but the app inside is version ' . $info['version'] . '. Android only knows the version of the app.';
+            }
+            if (!in_array($module['package'] ?? '', ['', $info['package']], true)) {
+                $notes[] = 'The version.php of this module names another package: ' . $module['package'] . '.';
+            }
             $version = check_version('android', $info['version'] !== '' ? $info['version'] : $version);
             if ($info['min_sdk']) {
                 $notes[] = 'Needs Android ' . android_name($info['min_sdk']) . ' or newer.';
             }
             $file = new_file_name('apk');
-            check_new_version($item, $version);
+            check_new_version($item, $version, $module && $module['version'] !== $version
+                ? 'The version.php of this module says ' . $module['version'] . ', but the app.apk inside still is version ' . $version . ', and that one already exists. Put the new app into the module and upload it again.' : '');
             if ($wrapped) {
                 rename($apk, data_file($file));
                 $source = new_file_name('zip');
@@ -325,6 +352,10 @@ function add_version(array $item, array $package, string $version, string $execu
                 rename($path, data_file($file));
             }
         } else {
+            // Versions 1.0.x did not accept the leading "_", so entries without it exist.
+            if ($module && strcasecmp(ltrim($module['rname'], '_'), ltrim($item['ident'], '_')) !== 0) {
+                throw new UserError('This is the module "' . $module['rname'] . '", but this entry is for "' . $item['ident'] . '".');
+            }
             $info = inspect_windows($path, true);
             if ($version === '') {
                 $version = $item['kind'] === 'store' ? ($info['meta']['version'] ?? '') : '';
@@ -347,17 +378,24 @@ function add_version(array $item, array $package, string $version, string $execu
             } else {
                 $source = new_file_name('zip');
                 $executable = choose_executable($info, $executable, $item['ident']);
-                $notes = build_windows($path, data_file($file), $item, $version, $executable, 'auto');
+                $notes = build_windows($path, data_file($file), $details, $version, $executable, 'auto');
                 rename($path, data_file($source));
             }
         }
-        $id = db_tx(function () use ($item, $version, $file, $source, $executable, $notes, $changelog, $live): int {
-            db_run('INSERT INTO versions (item_id, version, file, source, size, sha256, executable, notes, changelog, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+        $preview = store_preview($module);
+        if ($module && $preview === '') {
+            $notes[] = 'This module has no usable preview.jpg, so the store shows your logo instead.';
+        }
+        $id = db_tx(function () use ($item, $details, $i18n, $module, $preview, $version, $file, $source, $executable, $notes, $changelog, $live): int {
+            db_run('INSERT INTO versions (item_id, version, file, source, size, sha256, executable, notes, changelog, created_at, preview, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
                 $item['id'], $version, $file, $source, filesize(data_file($file)), hash_file('sha256', data_file($file)),
-                $item['platform'] === 'windows' ? $executable : '', implode("\n", $notes), $changelog, time(),
+                $item['platform'] === 'windows' ? $executable : '', implode("\n", $notes), $changelog, time(), $preview, module_json($module),
             ]);
             $id = (int) db()->lastInsertId();
             if ($live) {
+                if ($module) {
+                    save_details($details, $i18n);
+                }
                 set_live($item, $id);
             }
             return $id;
@@ -368,6 +406,7 @@ function add_version(array $item, array $package, string $version, string $execu
         foreach ([$file, $source] as $name) {
             drop_file($name);
         }
+        drop_image($preview);
         throw $e;
     } finally {
         @unlink($path);
@@ -375,10 +414,10 @@ function add_version(array $item, array $package, string $version, string $execu
     }
 }
 
-function check_new_version(array $item, string $version): void
+function check_new_version(array $item, string $version, string $message = ''): void
 {
     if (db_value('SELECT 1 FROM versions WHERE item_id = ? AND version = ?', [$item['id'], $version])) {
-        throw new UserError('Version ' . $version . ' already exists. Delete it first, or upload a new version number.');
+        throw new UserError($message !== '' ? $message : 'Version ' . $version . ' already exists. Delete it first, or upload a new version number.');
     }
 }
 
@@ -392,6 +431,21 @@ function same_version(string $a, string $b): bool
 function set_live(array $item, int $versionId): void
 {
     db_run('UPDATE versions SET live = (id = ?) WHERE item_id = ?', [$versionId, $item['id']]);
+}
+
+/** Makes an existing version live: a new one, or an older one to go back to. */
+function deploy_version(array $item, array $v): void
+{
+    $module = $v['meta'] !== '' ? json_decode($v['meta'], true) : null;
+    [$details, $i18n] = follow_module($item, $module, known_modules((int) $item['id'], (int) $v['id']));
+    // Name and description may have changed since this package was built.
+    rebuild_version($details, $v, $v['executable'], $v['layout']);
+    db_tx(function () use ($item, $module, $details, $i18n, $v): void {
+        if ($module) {
+            save_details($details, $i18n);
+        }
+        set_live($item, (int) $v['id']);
+    });
 }
 
 /** Builds the Windows package again after its details have changed. */

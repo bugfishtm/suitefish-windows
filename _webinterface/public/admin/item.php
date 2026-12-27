@@ -35,15 +35,11 @@ handle_post(function (string $do) use ($item, $win): void {
         redirect('admin/item.php', ['id' => $item['id']]);
     }
     if ($do === 'i18n') {
-        db_tx(function () use ($item): void {
-            db_run('DELETE FROM item_i18n WHERE item_id = ?', [$item['id']]);
-            foreach (array_keys(LANGS) as $lang) {
-                [$n, $d] = [post('name_' . $lang, 200), post('description_' . $lang, 10000)];
-                if ($n !== '' || $d !== '') {
-                    db_run('INSERT INTO item_i18n (item_id, lang, name, description) VALUES (?, ?, ?, ?)', [$item['id'], $lang, $n, $d]);
-                }
-            }
-        });
+        $i18n = [];
+        foreach (array_keys(LANGS) as $lang) {
+            $i18n[$lang] = ['name' => post('name_' . $lang, 200), 'description' => post('description_' . $lang, 10000)];
+        }
+        db_tx(fn () => save_translations((int) $item['id'], $i18n));
         audit('Translations changed', $item['ident']);
         flash('Translations saved.');
         redirect('admin/item.php', ['id' => $item['id']]);
@@ -59,14 +55,16 @@ $i18n = [];
 foreach (db_all('SELECT * FROM item_i18n WHERE item_id = ?', [$item['id']]) as $t) {
     $i18n[$t['lang']] = $t;
 }
+$preview = item_preview((int) $item['id']);
 admin_header($item['name'], $item['platform']);
 ?>
-<p class="sub"><?= $win ? 'Windows module' : 'Android app' ?> <code><?= e($item['ident']) ?></code></p>
+<p class="sub entry"><img src="<?= e(url(icon_path($item['icon'] ?: $preview))) ?>" alt=""><span><?= $win ? 'Windows module' : 'Android app' ?> <code><?= e($item['ident']) ?></code></span></p>
 <section><h2>Versions</h2>
 <?php versions_table($item) ?>
 </section>
 <section class="panel"><?php upload_form($item) ?></section>
 <section class="panel"><h2>Details</h2>
+  <?php if ($preview !== ''): ?><p>These come from the module and follow each version you deploy. What you change here stays as you wrote it.</p><?php endif ?>
   <form method="post" enctype="multipart/form-data" class="stack"><?= csrf_field() ?><input type="hidden" name="do" value="save">
     <div class="cols">
       <?= field('Name', 'name', $item['name'], ['required' => true, 'maxlength' => 200]) ?>
@@ -75,18 +73,17 @@ admin_header($item['name'], $item['platform']);
       <?= field('License', 'license', $item['license'], ['maxlength' => 100]) ?>
     </div>
     <?= field('Description', 'description', $item['description'], ['rows' => 5]) ?>
-    <?= image_field('Icon', 'icon', $item['icon'], 'Square, for example 192 x 192 pixels.') ?>
+    <?= image_field('Picture', 'icon', $item['icon'], $preview !== '' ? 'The preview.jpg of the module is used. Upload a picture only to replace it.' : 'Square, for example 512 x 512 pixels. Modules bring their own preview.jpg.', $preview) ?>
     <?= toggle('Published', 'published', (bool) $item['published'], 'Off hides it from the website and from all clients.') ?>
     <?= toggle('Show first', 'featured', (bool) $item['featured'], 'Puts it at the top of the catalog and the home page.') ?>
     <p><button class="btn">Save</button></p>
   </form>
 </section>
-<?php if (!$win): ?>
 <section class="panel"><h2>Translations</h2>
-  <p>The Android app asks for the language of the phone. Empty fields use the name and description above.</p>
+  <p>For the website<?= $win ? '. The Windows client always shows the details above.' : ' and the Android app, in the language of the visitor or phone.' ?> Empty fields use the name and description above.</p>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="do" value="i18n">
     <?php foreach (LANGS as $code => $label): ?>
-    <details<?= isset($i18n[$code]) ? ' open' : '' ?>><summary><?= e($label) ?></summary>
+    <details><summary><?= e($label) ?><?= isset($i18n[$code]) ? ' <small>' . e(cut($i18n[$code]['name'] ?: $i18n[$code]['description'], 60)) . '</small>' : '' ?></summary>
       <?= field('Name', 'name_' . $code, $i18n[$code]['name'] ?? '', ['maxlength' => 200]) ?>
       <?= field('Description', 'description_' . $code, $i18n[$code]['description'] ?? '', ['rows' => 3]) ?>
     </details>
@@ -94,7 +91,6 @@ admin_header($item['name'], $item['platform']);
     <p><button class="btn">Save translations</button></p>
   </form>
 </section>
-<?php endif ?>
 <section class="panel"><h2>Delete</h2>
   <p>Removes this entry with all versions and files. Software that is already installed stays on the devices.</p>
   <?= action_form('delete', 'Delete ' . $item['name'], [], 'Delete ' . $item['name'] . ' with all versions? This cannot be undone.', 'danger') ?>

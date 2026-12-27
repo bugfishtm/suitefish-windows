@@ -12,18 +12,69 @@ function db(): PDO
         ]);
         $pdo->exec('PRAGMA busy_timeout = 8000');
         $pdo->exec('PRAGMA foreign_keys = ON');
-        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
+        if (db_version($pdo) < 1) {
             db_install($pdo);
+        }
+        if (db_version($pdo) < 2) {
+            db_update_2($pdo);
         }
     }
     return $pdo;
+}
+
+function db_version(PDO $pdo): int
+{
+    return (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+}
+
+/**
+ * Version 2: every version remembers the preview picture and the description of
+ * its module. Existing versions get both from their stored package. Settings,
+ * users, texts and pictures stay as they are.
+ */
+function db_update_2(PDO $pdo): void
+{
+    $pdo->exec('BEGIN IMMEDIATE');
+    try {
+        if (db_version($pdo) >= 2) { // another request was faster
+            $pdo->exec('COMMIT');
+            return;
+        }
+        $versions = $pdo->query("SELECT v.id, v.file, v.source FROM versions v JOIN items i ON i.id = v.item_id WHERE i.kind = 'store'")->fetchAll();
+        $used = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0;
+        if ($used && !copy(SF_DATA . '/suitefish.sqlite', SF_DATA . '/suitefish-before-1.1.0.sqlite')) {
+            throw new RuntimeException('The database could not be backed up before the update.');
+        }
+        $pdo->exec("ALTER TABLE versions ADD COLUMN preview TEXT NOT NULL DEFAULT ''");
+        $pdo->exec("ALTER TABLE versions ADD COLUMN meta TEXT NOT NULL DEFAULT ''");
+        foreach ($versions as $v) {
+            try {
+                $module = read_module(data_file($v['source'] !== '' ? $v['source'] : $v['file']));
+                if ($module) {
+                    db_run("UPDATE versions SET preview = ?, meta = ?, changelog = CASE changelog WHEN '' THEN ? ELSE changelog END WHERE id = ?",
+                        [store_preview($module), module_json($module), $module['changelog'], $v['id']]);
+                }
+            } catch (Throwable $e) {
+                error_log('Suitefish: version ' . $v['id'] . ' was kept without module details: ' . $e->getMessage());
+            }
+        }
+        // Only fills what is still empty.
+        foreach (db_all("SELECT i.*, v.meta FROM items i JOIN versions v ON v.item_id = i.id AND v.live = 1 WHERE v.meta <> ''") as $item) {
+            save_details(...follow_module($item, json_decode($item['meta'], true), []));
+        }
+        $pdo->exec('PRAGMA user_version = 2');
+        $pdo->exec('COMMIT');
+    } catch (Throwable $e) {
+        $pdo->exec('ROLLBACK');
+        throw $e;
+    }
 }
 
 function db_install(PDO $pdo): void
 {
     $pdo->exec('BEGIN IMMEDIATE');
     // Another request may have installed the schema while this one waited.
-    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= 1) {
+    if (db_version($pdo) >= 1) {
         $pdo->exec('COMMIT');
         return;
     }

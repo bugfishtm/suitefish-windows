@@ -115,8 +115,8 @@ function page_message(string $title, string $text): never
 function item_card(array $i): string
 {
     $meta = array_filter([$i['category'], 'v' . $i['version'], human_size((int) $i['size'])]);
-    return '<li><a class="item" href="' . e(url('item.php', ['id' => $i['id']])) . '"><img src="' . e(url(icon_path($i['icon']))) . '" alt="" width="56" height="56" loading="lazy">'
-        . '<span><strong>' . e($i['name']) . '</strong><small>' . e(implode(' · ', $meta)) . '</small><span class="desc">' . e(cut(one_line($i['description']), 160)) . '</span></span></a></li>';
+    return '<li><a class="item" href="' . e(url('item.php', ['id' => $i['id']])) . '"><img src="' . e(url(icon_path($i['icon']))) . '" alt="" width="72" height="72" loading="lazy">'
+        . '<span><strong>' . e($i['name']) . '</strong><small>' . e(implode(' · ', $meta)) . '</small><span class="desc">' . e(cut(one_line($i['description']), 300)) . '</span></span></a></li>';
 }
 
 // ---- Admin area ------------------------------------------------------------------------
@@ -187,10 +187,11 @@ function toggle(string $label, string $name, bool $on, string $hint = ''): strin
         . ($hint !== '' ? '<small>' . e($hint) . '</small>' : '') . '</span></label>';
 }
 
-function image_field(string $label, string $name, string $current, string $hint = ''): string
+/** $fallback is the picture that is used as long as none is uploaded here. */
+function image_field(string $label, string $name, string $current, string $hint = '', string $fallback = ''): string
 {
     return '<div class="field"><label for="f-' . $name . '">' . e($label) . '</label><div class="picture">'
-        . ($current !== '' ? '<img src="' . e(url(icon_path($current))) . '" alt="Current picture">' : '')
+        . ($current . $fallback !== '' ? '<img src="' . e(url(icon_path($current ?: $fallback))) . '" alt="Current picture">' : '')
         . '<div><input id="f-' . $name . '" type="file" name="' . $name . '" accept="image/png,image/jpeg,image/webp,image/gif">'
         . ($current !== '' ? '<label class="check"><input type="checkbox" name="' . $name . '_remove" value="1"> Remove picture</label>' : '')
         . ($hint !== '' ? '<small>' . e($hint) . '</small>' : '') . '</div></div></div>';
@@ -225,7 +226,8 @@ function versions_table(array $item): void
     }
     echo '<div class="scroll"><table class="versions"><thead><tr><th>Version</th><th>Status</th><th>Size</th><th>Downloads</th><th>Uploaded</th><th><span class="sr">Actions</span></th></tr></thead><tbody>';
     foreach ($rows as $v) {
-        echo '<tr><td><strong>' . e($v['version']) . '</strong></td><td>' . ($v['live'] ? '<span class="tag live">Live</span>' : '<span class="tag">Not live</span>')
+        echo '<tr><td><span class="named">' . ($v['preview'] !== '' ? '<img src="' . e(url(icon_path($v['preview']))) . '" alt="Preview" width="32" height="32" loading="lazy">' : '')
+            . '<strong>' . e($v['version']) . '</strong></span></td><td>' . ($v['live'] ? '<span class="tag live">Live</span>' : '<span class="tag">Not live</span>')
             . '</td><td>' . e(human_size((int) $v['size'])) . '</td><td>' . (int) $v['downloads'] . '</td><td>' . e(human_date((int) $v['created_at'], true)) . '</td><td class="actions">'
             . ($v['live'] ? action_form('undeploy', 'Take offline', [], 'Take ' . $item['name'] . ' offline? Clients will no longer see it.')
                 : action_form('deploy', 'Deploy', ['version_id' => $v['id']], '', ''))
@@ -279,9 +281,7 @@ function handle_versions(array $item, string $do): bool
             return true;
         case 'deploy':
             $v = $own();
-            // Name and description may have changed since this package was built.
-            rebuild_version($item, $v, $v['executable'], $v['layout']);
-            set_live($item, (int) $v['id']);
+            deploy_version($item, $v);
             audit('Version deployed', $item['ident'] . ' ' . $v['version']);
             flash('Version ' . $v['version'] . ' is live.');
             return true;
@@ -293,8 +293,7 @@ function handle_versions(array $item, string $do): bool
         case 'delete_version':
             $v = $own();
             db_run('DELETE FROM versions WHERE id = ?', [$v['id']]);
-            drop_file($v['file']);
-            drop_file($v['source']);
+            drop_version_files($v);
             audit('Version deleted', $item['ident'] . ' ' . $v['version']);
             flash('Version ' . $v['version'] . ' was deleted.');
             return true;
@@ -316,12 +315,13 @@ function upload_form(array $item): void
     echo '<h3>' . $title . '</h3><form method="post" enctype="multipart/form-data" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="upload"><input type="hidden" name="item_id" value="' . (int) $item['id'] . '">'
         . package_field($win ? 'ZIP file' : 'ZIP or APK file', $win ? '.zip' : '.zip,.apk', match (true) {
             $win && $client => 'The ZIP with suitefish.exe, for example portable_1.0.1_win64.zip.',
-            $win => 'Any ZIP of the software. The required folder and version.php are added automatically.',
-            default => 'The APK, or a ZIP that contains it.',
+            $win => 'The module ZIP, for example ' . $item['ident'] . '-1.1.zip, or any other ZIP of the software.',
+            $client => 'The APK, or a ZIP that contains it.',
+            default => 'The module ZIP, or just the APK.',
         })
         . '<div class="cols">' . field('Version', 'version', '', ['hint' => 'Leave empty to read it from the file.', 'maxlength' => 64])
         . ($win && !$client ? field('Program to start', 'executable', '', ['hint' => 'Optional, for example app.exe. Found automatically if empty.', 'maxlength' => 300]) : '')
-        . '</div>' . field('What is new', 'changelog', '', ['rows' => 3])
+        . '</div>' . field('What is new', 'changelog', '', ['rows' => 3] + ($client ? [] : ['hint' => 'Leave empty to use the text from the _changes folder of the module.']))
         . toggle('Deploy now', 'live', true, 'Clients see this version right after the upload.')
         . '<p><button class="btn">Upload</button></p></form>';
 }

@@ -18,7 +18,7 @@ foreach (['pdo_sqlite', 'zip', 'openssl'] as $ext) {
     }
 }
 
-const SF_WEB_VERSION = '1.0.0';
+const SF_WEB_VERSION = '1.1.0';
 define('SF_ROOT', dirname(__DIR__));
 define('SF_DATA', rtrim((string) (getenv('SF_DATA_DIR') ?: SF_ROOT . '/data'), '/\\'));
 
@@ -39,7 +39,7 @@ set_exception_handler(function (Throwable $e): void {
     echo 'Something went wrong. The details are in the PHP error log of this server.';
 });
 
-foreach (['db', 'http', 'totp', 'qr', 'auth', 'packages', 'catalog', 'view'] as $part) {
+foreach (['db', 'http', 'totp', 'qr', 'auth', 'packages', 'module', 'catalog', 'view'] as $part) {
     require __DIR__ . '/' . $part . '.php';
 }
 
