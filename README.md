@@ -32,6 +32,10 @@ This repository holds the full source code, build assets and release artifacts f
 - **Privacy-friendly** — local SQLite-backed settings, no ads, no in-app tracking; risk and privacy notices shown on start.
 - **Settings** — switch the store and update servers, change the interface language, and choose the tray-on-close behaviour at any time.
 
+## 🌐 Web interface: run your own server
+
+The [`_webinterface`](./_webinterface) folder contains a PHP website that turns your own web space into a Suitefish server. You upload Windows software in its admin area, and the app then lists, installs and updates it from there, without any change to the app. The same server also works for the [Suitefish Android app](https://github.com/bugfishtm/suitefish-android). Visitors get a public home page with the downloads of both apps and lists of your software; every part of it can be customized, switched off, or made internal. Sign-in supports two-factor authentication, which you can require for everyone. It needs PHP 8.1 or newer and no database server. See the [web interface README](./_webinterface/README.md) for installation.
+
 ## 🚀 Building from source
 
 The Windows project lives in the [`_source`](./_source) folder and uses the .NET SDK.
@@ -69,6 +73,8 @@ This table provides an overview of key files and folders related to the reposito
 | [_changelogs](./_changelogs) | Per-version changelog files. |
 | [_screenshots](./_screenshots) | Screenshots of the app. |
 | [_images](./_images) | Image and branding assets. |
+| [_webinterface](./_webinterface) | PHP web interface to run your own Suitefish server for Windows and Android. |
+| [docs](./docs) | Documentation. |
 | [_licenses](./_licenses) | License texts for bundled third-party libraries. |
 | _archive | Archived and test assets (dev use). |
 | github_reset.bat | Batch script to reset the repository (dev use). |

@@ -1,0 +1,7 @@
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+# Old module address of the Windows client, used if a server sends no download address.
+RewriteRule ^_store/module/([A-Za-z0-9._-]+)\.zip$ download.php?module=$1 [L]
+</IfModule>
