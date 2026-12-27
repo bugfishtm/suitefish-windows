@@ -97,7 +97,7 @@ namespace suitefish
         ////////////////////////////////////////////////////////////
         /// Software Version and Variables
         ////////////////////////////////////////////////////////////
-        const string SF_VERSION_CR = "1.0.1";
+        const string SF_VERSION_CR = "1.0.2";
         private string constant_default_server = "https://store.suitefish.com";
 
         ////////////////////////////////////////////////////////////
@@ -543,85 +543,123 @@ namespace suitefish
             Directory.CreateDirectory(finalfolder);
             string newfilefolder = finalfolder + "\\" + foldervalue;
 
-            labelTask2.Text = translateKey("clearing") + ": " + foldervalue;
-            // Remove all folders but  __Output __Config __Persistent
-            string[] foldersToKeep = new string[] { "__Output", "__Config", "__Persistent" };
-            foreach (var dir in Directory.GetDirectories(newfilefolder))
+            try
             {
-                // Extract only directory name from full path
-                string folderNamexy = Path.GetFileName(dir);
-
-                // If this folder is not one of the folders to keep, delete it
-                if (!foldersToKeep.Contains(folderNamexy))
+                // Download the new Package. Nothing of the installed software is touched before the new Package is complete.
+                labelTask2.Text = translateKey("download") + ": " + foldervalue;
+                progressBar1.Value = 40;
+                bool downloaded = await SF_DownloadFile(resolve_download_url(op_temp.Text, lver), downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
+                if (!downloaded)
                 {
-                    Directory.Delete(dir, true); // recursive delete
-                }
-            }
-
-            labelTask2.Text = translateKey("download") + ": " + foldervalue;
-            progressBar1.Value = 40;
-            // Download the new Package
-            await SF_DownloadFile(resolve_download_url(op_temp.Text, lver), downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
-            labelTask2.Text = translateKey("extract") + ": " + foldervalue;
-            progressBar1.Value = 60;
-            // Extract the new Package
-            SF_Extract(downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip", extractfolderPath + "\\" + op_temp.Text + "-" + lver + "");
-
-            progressBar1.Maximum = 100;
-            progressBar1.Minimum = 1;
-            labelTask2.Text = translateKey("move") + ": " + foldervalue;
-            progressBar1.Value = 80;
-            string newextractpath = extractfolderPath + "\\" + op_temp.Text + "-" + lver + "" + "\\" + op_temp.Text;
-            string newextractpathto = finalfolder + "\\" + foldervalue;
-            if (SF_DEBUG_CR)
-            {
-                Console.WriteLine("------------------------------------###");
-                Console.WriteLine(newfilefolder);
-                Console.WriteLine(newextractpath);
-                Console.WriteLine(newextractpathto);
-            }
-            // Move all files (and overwrite) from newextractpath to newextractpathto
-            // Ensure destination folder exists
-            if (!Directory.Exists(newextractpathto))
-            {
-                Directory.CreateDirectory(newextractpathto);
-            }
-
-            // Move all files from newextractpath to newextractpathto (overwrite if exists)
-            foreach (var filePath in Directory.GetFiles(newextractpath))
-            {
-                string fileName = Path.GetFileName(filePath);
-                string destFilePath = Path.Combine(newextractpathto, fileName);
-
-                // If destination file exists, delete it first to allow overwrite
-                if (System.IO.File.Exists(destFilePath))
-                {
-                    System.IO.File.Delete(destFilePath);
+                    // SF_DownloadFile already reported the failure on labelTask2.
+                    return;
                 }
 
-                System.IO.File.Move(filePath, destFilePath);
+                // Extract the new Package
+                labelTask2.Text = translateKey("extract") + ": " + foldervalue;
+                progressBar1.Value = 60;
+                if (!SF_Extract(downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip", extractfolderPath + "\\" + op_temp.Text + "-" + lver + ""))
+                {
+                    // SF_Extract already reported the failure on labelTask2.
+                    return;
+                }
+
+                string newextractpath = extractfolderPath + "\\" + op_temp.Text + "-" + lver + "" + "\\" + op_temp.Text;
+                string newextractpathto = finalfolder + "\\" + foldervalue;
+                if (!Directory.Exists(newextractpath))
+                {
+                    throw new DirectoryNotFoundException(newextractpath);
+                }
+
+                progressBar1.Maximum = 100;
+                progressBar1.Minimum = 1;
+                labelTask2.Text = translateKey("clearing") + ": " + foldervalue;
+                progressBar1.Value = 70;
+                // Remove all folders but  __Output __Config __Persistent
+                string[] foldersToKeep = new string[] { "__Output", "__Config", "__Persistent" };
+                foreach (var dir in Directory.GetDirectories(newfilefolder))
+                {
+                    // Extract only directory name from full path
+                    string folderNamexy = Path.GetFileName(dir);
+
+                    // If this folder is not one of the folders to keep, delete it
+                    if (!foldersToKeep.Contains(folderNamexy))
+                    {
+                        Directory.Delete(dir, true); // recursive delete
+                    }
+                }
+
+                labelTask2.Text = translateKey("move") + ": " + foldervalue;
+                progressBar1.Value = 80;
+                if (SF_DEBUG_CR)
+                {
+                    Console.WriteLine("------------------------------------###");
+                    Console.WriteLine(newfilefolder);
+                    Console.WriteLine(newextractpath);
+                    Console.WriteLine(newextractpathto);
+                }
+                // Move all files (and overwrite) from newextractpath to newextractpathto
+                // Ensure destination folder exists
+                if (!Directory.Exists(newextractpathto))
+                {
+                    Directory.CreateDirectory(newextractpathto);
+                }
+
+                // Move all files from newextractpath to newextractpathto (overwrite if exists)
+                foreach (var filePath in Directory.GetFiles(newextractpath))
+                {
+                    string fileName = Path.GetFileName(filePath);
+                    string destFilePath = Path.Combine(newextractpathto, fileName);
+
+                    // If destination file exists, delete it first to allow overwrite
+                    if (System.IO.File.Exists(destFilePath))
+                    {
+                        System.IO.File.Delete(destFilePath);
+                    }
+
+                    System.IO.File.Move(filePath, destFilePath);
+                }
+
+                // Move all folders from newextractpath to newextractpathto
+                foreach (var dirPath in Directory.GetDirectories(newextractpath))
+                {
+                    string destDirPath = Path.Combine(newextractpathto, Path.GetFileName(dirPath));
+
+                    // Only the folders to keep can still exist here, their content belongs to the user
+                    if (!Directory.Exists(destDirPath))
+                    {
+                        Directory.Move(dirPath, destDirPath);
+                    }
+                }
+
+                System.IO.File.Delete(downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
+                Directory.Delete(newextractpath, true);
+                progressBar1.Value = 100;
+                labelTask2.Text = translateKey("update_finished");
+                labelTask2.ForeColor = Color.Lime;
+                reload_local_library();
             }
+            catch (Exception ex)
+            {
+                labelTask2.ForeColor = Color.FromArgb(255, 128, 0);
+                labelTask2.Text = translateKey("error") + ": " + ex.Message;
+            }
+            finally
+            {
+                ////////////////////////////////////////////////////////////
+                // OP Running = False (always, even on error)
+                ////////////////////////////////////////////////////////////
+                op_running = false;
+                op_folder = "";
 
-            System.IO.File.Delete(downloadfolderPath + "\\" + op_temp.Text + "-" + lver + ".zip");
-            Directory.Delete(newextractpath, true);
-            ////////////////////////////////////////////////////////////
-            // OP Running = True
-            ////////////////////////////////////////////////////////////
-            op_running = false;
-            op_folder = "";
-            progressBar1.Value = 100;
-            labelTask2.Text = translateKey("update_finished");
-            labelTask2.ForeColor = Color.Lime;
-            reload_local_library();
-
-            ////////////////////////////////////////////////////////////
-            // Progress Display
-            ////////////////////////////////////////////////////////////
-            ///
-            timer_library_update = new System.Windows.Forms.Timer();
-            timer_library_update.Interval = 10000; // 2 seconds
-            timer_library_update.Tick += Timer_Tick2;
-            timer_library_update.Start();
+                ////////////////////////////////////////////////////////////
+                // Progress Display
+                ////////////////////////////////////////////////////////////
+                timer_library_update = new System.Windows.Forms.Timer();
+                timer_library_update.Interval = 10000; // 2 seconds
+                timer_library_update.Tick += Timer_Tick2;
+                timer_library_update.Start();
+            }
 
         }
 

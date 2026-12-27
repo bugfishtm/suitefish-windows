@@ -55,7 +55,7 @@ These details follow the version you deploy, also when you go back to an older o
 **Windows:** the module is delivered exactly as uploaded. There are two exceptions:
 
 - If you change details by hand, the same values are changed in the `version.php`, because the client shows them from there.
-- If the software needs subfolders (such as `runtimes`), the package gets a small launcher, `Start-<identifier>.cmd`. The Windows client (1.0.1) deletes subfolders when it updates and does not restore them; the launcher unpacks them again at the next start. You can turn this off per version ("Without launcher"). `__Config`, `__Persistent` and `__Output` are never touched by updates, so user data belongs there.
+- If the software needs subfolders (such as `runtimes`), the package gets a small launcher, `Start-<identifier>.cmd`. Windows clients up to 1.0.1 delete subfolders when they update and do not restore them (fixed in 1.0.2); the launcher unpacks them again at the next start. You can turn this off per version ("Without launcher"). `__Config`, `__Persistent` and `__Output` are never touched by updates, so user data belongs there.
 
 Any other ZIP works too: the folder and the `version.php` are added, and you enter the details by hand.
 
