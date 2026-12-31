@@ -3,12 +3,4 @@
   <PropertyGroup>
     <_LastSelectedProfileId>C:\Users\bugfishtm\Desktop\suitefish-windows\_source\Properties\PublishProfiles\FolderProfile.pubxml</_LastSelectedProfileId>
   </PropertyGroup>
-  <ItemGroup>
-    <Compile Update="Interface.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Update="Library\ConfirmCloseForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-  </ItemGroup>
 </Project>

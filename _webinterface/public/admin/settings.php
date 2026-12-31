@@ -10,7 +10,7 @@ handle_post(function (string $do) use ($me): void {
         return;
     }
     $new = [];
-    foreach (['site_public', 'store_windows', 'store_android', 'api_windows', 'api_android', 'android_self_update', 'noindex', 'trust_proxy', 'require_2fa'] as $k) {
+    foreach (['site_public', 'store_windows', 'store_android', 'api_windows', 'api_android', 'windows_self_update', 'android_self_update', 'noindex', 'trust_proxy', 'force_https', 'require_2fa'] as $k) {
         $new[$k] = post($k) === '1' ? '1' : '0';
     }
     foreach (['site_name', 'impressum_label', 'privacy_label', 'internal_title'] as $k) {
@@ -29,8 +29,13 @@ handle_post(function (string $do) use ($me): void {
     if ($new['require_2fa'] === '1' && !$me['totp_enabled']) {
         throw new UserError('Set up two-factor authentication for your own account before you require it for everyone.');
     }
-    $new['logo'] = image_from_form('logo', setting('logo'));
-    settings_save($new);
+    if ($new['force_https'] === '1' && !is_https($new['trust_proxy'] === '1')) {
+        throw new UserError('Open this page over https first. Otherwise "Always use https" could lock you out.');
+    }
+    $old = ['logo' => setting('logo')];
+    $pictures = images_from_form($old);
+    settings_save($new + $pictures);
+    drop_replaced($old, $pictures);
     audit('Settings changed');
     flash('Settings saved.');
     redirect('admin/settings.php');
@@ -50,7 +55,8 @@ admin_header('Settings', 'settings');
     <p>The Suitefish clients cannot sign in. While a store is on, anyone who knows this address can load its list and files, even if the website is internal.</p>
     <?= toggle('Windows store', 'api_windows', setting_on('api_windows')) ?>
     <?= toggle('Android store', 'api_android', setting_on('api_android')) ?>
-    <?= toggle('Offer updates of the Suitefish app itself', 'android_self_update', setting_on('android_self_update'), 'Lists the live Android client in the Android store, so phones see new versions.') ?>
+    <?= toggle('Offer updates of the Windows client itself', 'windows_self_update', setting_on('windows_self_update'), 'Tells Windows clients about the live version. From 1.1.0 on they install it themselves, if this site uses https.') ?>
+    <?= toggle('Offer updates of the Android app itself', 'android_self_update', setting_on('android_self_update'), 'Lists the live Android client in the Android store, so phones see new versions.') ?>
   </section>
   <section class="panel stack" id="legal"><h2>Impressum and privacy</h2>
     <p>The footer links lead to these addresses. A link only shows when its address is set.</p>
@@ -67,6 +73,7 @@ admin_header('Settings', 'settings');
   </section>
   <section class="panel stack"><h2>Security and server</h2>
     <?= toggle('Require two-factor authentication', 'require_2fa', setting_on('require_2fa'), 'Everyone who signs in must set it up first.') ?>
+    <?= toggle('Always use https', 'force_https', setting_on('force_https'), 'Visitors who come over http are sent to https, so passwords are never sent unprotected. Browsers remember this for 30 days.') ?>
     <div class="cols">
       <?= field('Sign out after inactivity (minutes)', 'session_minutes', setting('session_minutes'), ['type' => 'number', 'min' => 5, 'max' => 1440]) ?>
       <?= field('Largest package (MB)', 'max_upload_mb', setting('max_upload_mb'), ['type' => 'number', 'min' => 1, 'max' => 20480]) ?>

@@ -28,7 +28,11 @@ $proxied = !setting_on('trust_proxy') && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? 
 if ($admin) {
     $add($proxied, 'This site seems to run behind a proxy that handles https. Switch on "Behind a reverse proxy".', 'admin/settings.php', 'Open settings');
 }
-$add(!$proxied && !str_starts_with(site_url(), 'https://'), 'This site is not reached over https. The Android app only connects over https.', 'admin/connect.php', 'Details');
+$add(!$proxied && !str_starts_with(site_url(), 'https://'), 'This site is not reached over https. The Android app only connects over https, and the Windows client only updates itself over https.', 'admin/connect.php', 'Details');
+
+if ($admin) {
+    $add(is_https() && !setting_on('force_https'), 'This site can also be opened over http, where passwords are sent unprotected. Switch on "Always use https".', 'admin/settings.php', 'Open settings');
+}
 
 admin_header('Overview', 'index');
 if ($todo): ?>

@@ -1,0 +1,65 @@
+<UserControl x:Class="suitefish.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:suitefish.Core"
+             x:ClassModifier="internal">
+    <UserControl.Resources>
+        <Style x:Key="Section" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Panel}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="20,18"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,14,0,6"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{c:Tr settings}" Margin="28,0,28,18"/>
+        <ScrollViewer Style="{StaticResource Scroll}" Padding="28,0,28,28">
+            <Grid>
+                <!-- Long lines are hard to read, so the page does not get wider than this. -->
+                <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="720"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Quiet}" Text="{c:Tr server_hint}"/>
+                            <TextBlock Style="{StaticResource Label}" Text="{c:Tr library_server}"/>
+                            <TextBox x:Name="StoreBox" MaxLength="300" TextChanged="Address_Changed" AutomationProperties.Name="{c:Tr library_server}" AutomationProperties.AutomationId="StoreServer"/>
+                            <TextBlock Style="{StaticResource Label}" Text="{c:Tr update_server}"/>
+                            <TextBox x:Name="UpdateBox" MaxLength="300" TextChanged="Address_Changed" AutomationProperties.Name="{c:Tr update_server}" AutomationProperties.AutomationId="UpdateServer"/>
+                            <TextBlock x:Name="AddressNote" Foreground="{StaticResource Warn}" FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{c:Tr language}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="LanguageBox" Grid.Column="1" SelectedValuePath="Code" AutomationProperties.Name="{c:Tr language}" AutomationProperties.AutomationId="LanguageBox"/>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Section}">
+                        <StackPanel>
+                            <CheckBox x:Name="AutoUpdateBox" Style="{StaticResource Switch}" AutomationProperties.Name="{c:Tr auto_update}" AutomationProperties.AutomationId="AutoUpdate">
+                                <StackPanel>
+                                    <TextBlock Text="{c:Tr auto_update}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{c:Tr auto_update_hint}" Style="{StaticResource Quiet}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="TrayBox" Style="{StaticResource Switch}" Margin="0,18,0,0" AutomationProperties.Name="{c:Tr text_settings_tray_set}" AutomationProperties.AutomationId="Tray">
+                                <TextBlock Text="{c:Tr text_settings_tray_set}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel>
+                        <Button Style="{StaticResource Primary}" Content="{c:Tr save}" MinWidth="110" Margin="0,0,8,8" Click="Save_Click" AutomationProperties.AutomationId="SaveSettings"/>
+                        <Button Content="{c:Tr revert}" Margin="0,0,8,8" Click="Revert_Click"/>
+                        <Button Content="{c:Tr restore_defaults}" Margin="0,0,8,8" Click="Defaults_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

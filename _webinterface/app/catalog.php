@@ -84,15 +84,19 @@ function may_download(array $version, array $item): bool
     }
     $p = $item['platform'];
     if ($item['kind'] === 'client') {
-        return section_open('home_' . $p) || ($p === 'android' && setting_on('api_android') && setting_on('android_self_update'));
+        return section_open('home_' . $p) || (setting_on('api_' . $p) && setting_on($p . '_self_update'));
     }
     return setting_on('api_' . $p) || section_open('store_' . $p);
 }
 
 // ---- Data for the clients ---------------------------------------------------------
 
-/** Rows for /_api/_windows/fetch.php. The client expects every value to be a string. */
-function windows_catalog(): array
+/**
+ * Rows for /_api/_windows/fetch.php. Every value has to be a string.
+ * Everything below the download address is only used from client 1.1.0 on, which
+ * refuses a download that does not match size and SHA-256.
+ */
+function windows_catalog(string $lang = ''): array
 {
     return array_map(fn (array $i): array => [
         'mod_rname' => $i['ident'],
@@ -103,22 +107,38 @@ function windows_catalog(): array
         'mod_license' => $i['license'],
         'mod_image_url' => abs_url(icon_path($i['icon'])),
         'mod_download_url' => abs_url('download.php', ['v' => $i['version_id']]),
-    ], live_items('windows'));
+        'mod_size' => (string) $i['size'],
+        'mod_sha256' => $i['sha256'],
+        'mod_category' => $i['category'],
+        'mod_changelog' => $i['changelog'],
+        'mod_website' => json_decode($i['meta'], true)['links']['website'] ?? '',
+    ], live_items('windows', $lang));
 }
 
-/** Rows for /_api/_windows/update.php: the newest Windows client, or nothing. */
+/**
+ * Rows for /_api/_windows/update.php: the newest Windows client, or nothing.
+ * From version 1.1.0 on the client installs it by itself, but only over https and
+ * only if the SHA-256 is right.
+ */
 function windows_update(): array
 {
-    $c = live_client('windows');
+    $c = setting_on('windows_self_update') ? live_client('windows') : null;
     return $c ? [[
         'mod_rname' => $c['ident'],
         'mod_name' => $c['name'],
         'mod_version' => $c['version'],
         'mod_download_url' => abs_url('download.php', ['v' => $c['version_id']]),
+        'mod_size' => (string) $c['size'],
+        'mod_sha256' => $c['sha256'],
+        'mod_changelog' => $c['changelog'],
     ]] : [];
 }
 
-/** Rows for /_api/_android/fetch.php. The app refuses addresses without https. */
+/**
+ * Rows for /_api/_android/fetch.php. The app refuses addresses without https.
+ * From version 1.0.5 on it also checks the size and the SHA-256 of the download;
+ * older versions ignore these two values.
+ */
 function android_catalog(string $lang): array
 {
     $items = live_items('android', $lang);
@@ -135,6 +155,8 @@ function android_catalog(string $lang): array
         'app_description' => $i['description'],
         'app_image_url' => $https(abs_url(icon_path($i['icon']))),
         'app_download_url' => $https(abs_url('download.php', ['v' => $i['version_id']])),
+        'app_size' => (string) $i['size'],
+        'app_sha256' => $i['sha256'],
     ], array_values($items));
 }
 
@@ -372,7 +394,7 @@ function add_version(array $item, array $package, string $version, string $execu
                     throw new UserError('This ZIP does not contain suitefish.exe, so it is not the Windows client.');
                 }
                 if ($info['file_version'] !== '' && !same_version($info['file_version'], $version)) {
-                    $notes[] = 'suitefish.exe reports version ' . $info['file_version'] . '. If the version entered here is higher, clients keep asking for an update.';
+                    $notes[] = 'suitefish.exe reports version ' . $info['file_version'] . ', not ' . $version . '. Clients refuse to update themselves to it. Delete this version and upload it again without entering a version.';
                 }
                 rename($path, data_file($file));
             } else {
@@ -421,7 +443,7 @@ function check_new_version(array $item, string $version, string $message = ''): 
     }
 }
 
-/** Compares like the Windows client: 1.2 and 1.2.0 are different versions there. */
+/** Compares like Windows clients before 1.1.0: 1.2 and 1.2.0 are different versions there. */
 function same_version(string $a, string $b): bool
 {
     return array_map('intval', explode('.', $a)) === array_map('intval', explode('.', $b));

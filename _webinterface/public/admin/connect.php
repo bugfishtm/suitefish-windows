@@ -25,6 +25,7 @@ admin_header('Connect devices', 'connect');
 <p class="sub">Neither client needs to be changed. Enter these addresses once in its settings.</p>
 <section class="panel"><h2>Windows client</h2>
   <?php if (!setting_on('api_windows')): ?><p class="flash error">The Windows store is switched off in the settings, so clients get an error.</p><?php endif ?>
+  <?php if (($parts['scheme'] ?? '') !== 'https'): ?><p class="flash error">This site is reached over http. The Windows client works, but warns about it and does not update itself. That needs https.</p><?php endif ?>
   <p>Open Settings in Suitefish, enter this address in both fields and save.</p>
   <dl class="facts"><div><dt>Software Store Server</dt><dd><code><?= e($base) ?></code></dd></div><div><dt>Client Update Server</dt><dd><code><?= e($base) ?></code></dd></div></dl>
   <details><summary>What the client receives</summary>

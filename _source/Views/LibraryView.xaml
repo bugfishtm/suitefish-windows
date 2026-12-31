@@ -1,0 +1,62 @@
+<UserControl x:Class="suitefish.Views.LibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:suitefish.Core"
+             xmlns:v="clr-namespace:suitefish.Views"
+             x:ClassModifier="internal">
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="28,0,28,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource PageTitle}" Text="{c:Tr library}"/>
+                <TextBlock x:Name="CountText" Style="{StaticResource Quiet}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="UpdateAllButton" Style="{StaticResource Primary}" Content="{c:Tr update_all}" Click="UpdateAll_Click" Visibility="Collapsed"
+                        IsEnabled="{Binding Idle, Source={x:Static v:TaskState.Current}}" AutomationProperties.AutomationId="UpdateAll"/>
+                <TextBox x:Name="SearchBox" Width="210" Margin="12,0,0,0" Tag="{c:Tr search}" TextChanged="Search_Changed" MaxLength="100"
+                         AutomationProperties.Name="{c:Tr search}" AutomationProperties.AutomationId="LibrarySearch"/>
+                <Button Style="{StaticResource IconButton}" Margin="8,0,0,0" Content="&#xE72C;" ToolTip="{c:Tr refresh}" Click="Refresh_Click"
+                        AutomationProperties.Name="{c:Tr refresh}" AutomationProperties.AutomationId="LibraryRefresh"/>
+            </StackPanel>
+        </Grid>
+        <Grid>
+            <ScrollViewer Style="{StaticResource Scroll}" Padding="28,0,28,28">
+                <v:CardList x:Name="Rows" IsTabStop="False">
+                    <v:CardList.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Card}" Margin="0,0,0,10" Click="Card_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <v:PictureBox Width="52" Height="52" Margin="0,0,14,0"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding OneLine}" Style="{StaticResource Quiet}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Style="{StaticResource Quiet}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Facts, Mode=OneWay}"/><Run Text="{Binding UpdateText, Mode=OneWay}" Foreground="{StaticResource Accent}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                        <Button Style="{StaticResource Primary}" Content="{c:Tr update}" Click="Update_Click" Margin="0,0,8,0"
+                                                Visibility="{Binding HasUpdate, Converter={StaticResource IfTrue}}" IsEnabled="{Binding Idle, Source={x:Static v:TaskState.Current}}"/>
+                                        <Button Content="{c:Tr start}" Click="Start_Click"/>
+                                        <Button Style="{StaticResource IconButton}" Content="&#xE712;" Margin="4,0,0,0" Click="More_Click"
+                                                ToolTip="{c:Tr more}" AutomationProperties.Name="{c:Tr more}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </v:CardList.ItemTemplate>
+                </v:CardList>
+            </ScrollViewer>
+            <v:EmptyState x:Name="Empty" Visibility="Collapsed"/>
+        </Grid>
+    </DockPanel>
+</UserControl>

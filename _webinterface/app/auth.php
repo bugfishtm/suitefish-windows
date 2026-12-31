@@ -8,6 +8,8 @@ const ROLES = [
     'member' => 'Member: sees the internal store',
 ];
 const PASSWORD_MIN = 10;
+/** Even a session in constant use ends after this many seconds. */
+const SESSION_MAX = 86400;
 
 /** The signed-in user, or null. */
 function user(bool $reload = false): ?array
@@ -20,8 +22,10 @@ function user(bool $reload = false): ?array
     if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['uid'])) {
         $row = db_row('SELECT * FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']]);
         $idle = time() - ($_SESSION['seen'] ?? 0);
+        $_SESSION['since'] ??= time(); // sessions from before version 1.1.1
         // The epoch changes with password and 2FA, which ends all other sessions.
-        if ($row && (int) $row['epoch'] === $_SESSION['epoch'] && $idle <= max(5, (int) setting('session_minutes')) * 60) {
+        if ($row && (int) $row['epoch'] === $_SESSION['epoch'] && $idle <= max(5, (int) setting('session_minutes')) * 60
+            && time() - $_SESSION['since'] <= SESSION_MAX) {
             $_SESSION['seen'] = time();
             $user = $row;
         } else {
@@ -132,10 +136,9 @@ function login_password(string $username, string $password): bool
     $pair = 'login:' . strtolower($username) . '|' . ip_key();
     throttle([ip_key() => 30, $pair => 6, 'login:' . strtolower($username) => 100]);
     $row = db_row('SELECT * FROM users WHERE username = ?', [$username]);
-    // Unknown names are checked against a dummy hash so that they take equally long.
-    static $dummy = null;
-    $dummy ??= $row ? '' : hash_password('dummy');
-    $ok = verify_password($password, $row['password'] ?? $dummy);
+    // Unknown names are checked against the hash of an existing account and then
+    // refused, so the response time does not tell which names exist.
+    $ok = verify_password($password, $row['password'] ?? (string) db_value('SELECT password FROM users ORDER BY id LIMIT 1'));
     if (!$row || !$ok || !$row['active']) {
         audit('Sign-in failed', '', cut($username, 64));
         throw new UserError('Username or password is wrong.');
@@ -194,7 +197,7 @@ function login_complete(array $row): void
 {
     session_boot(true);
     session_regenerate_id(true);
-    $_SESSION = ['uid' => (int) $row['id'], 'epoch' => (int) $row['epoch'], 'seen' => time()];
+    $_SESSION = ['uid' => (int) $row['id'], 'epoch' => (int) $row['epoch'], 'seen' => time(), 'since' => time()];
     db_run('UPDATE users SET last_login = ? WHERE id = ?', [time(), $row['id']]);
     user(true);
     audit('Signed in');

@@ -1,70 +1,56 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Also starts on a PC that only has a newer .NET Desktop Runtime. -->
+    <RollForward>Major</RollForward>
     <RootNamespace>suitefish</RootNamespace>
+    <AssemblyName>suitefish</AssemblyName>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>Images\favicon.ico</ApplicationIcon>
-    <AssemblyVersion>1.0.2</AssemblyVersion>
-    <FileVersion>1.0.2</FileVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF reads the DPI setting from the manifest; the hint is meant for WinForms windows. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- Debug files would publish the folder names of the PC that built the release. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <!-- The version is set here and nowhere else. Installed clients compare it with the update server. -->
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0</AssemblyVersion>
+    <FileVersion>1.1.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Title>Suitefish</Title>
     <Company>Bugfish Industries</Company>
+    <!-- The self-update only accepts a package whose suitefish.dll carries this product name. -->
     <Product>Suitefish</Product>
-    <Description>Suitefish software downloader and manager tool.</Description>
-    <Copyright>Open Source License</Copyright>
+    <Description>Suitefish</Description>
+    <Copyright>GPL-3.0</Copyright>
     <PackageProjectUrl>https://github.com/bugfishtm/suitefish-windows</PackageProjectUrl>
-    <PackageIcon>suitefish_logo_alpha.png</PackageIcon>
-    <Version>1.0.2</Version>
     <RepositoryUrl>https://github.com/bugfishtm/suitefish-windows</RepositoryUrl>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Images\favicon.ico" />
+    <!-- Both UI frameworks use the same class names; WPF is meant unless written out. -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Include="System.IO" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SQLite" Version="3.13.0" />
-    <PackageReference Include="System.Data.SQLite" Version="1.0.118" />
-    <PackageReference Include="System.IO.FileSystem.AccessControl" Version="5.0.0" />
+    <Resource Include="Images\favicon.ico" />
+    <Resource Include="Images\suitefish_logo_alpha.png" />
+    <EmbeddedResource Include="Languages\*.json" LogicalName="Languages.%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Update="Properties\Resources.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Resources.resx</DependentUpon>
-    </Compile>
-    <Compile Update="Properties\Settings.Designer.cs">
-      <DesignTimeSharedInput>True</DesignTimeSharedInput>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Settings.settings</DependentUpon>
-    </Compile>
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Update="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-    </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="icon.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-    <None Update="Images\suitefish_logo_alpha.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-    <None Update="Properties\Settings.settings">
-      <Generator>SettingsSingleFileGenerator</Generator>
-      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
-    </None>
+    <!-- SQLite itself is winsqlite3.dll, a part of Windows that Windows Update keeps current. -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />
   </ItemGroup>
 
 </Project>

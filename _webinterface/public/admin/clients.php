@@ -17,10 +17,10 @@ handle_post(function (string $do) use ($clients): void {
 });
 admin_header('Suitefish clients', 'clients');
 ?>
-<p class="sub">These are the downloads on the home page. The live Windows version is also what installed clients compare themselves with.</p>
+<p class="sub">These are the downloads on the home page. Installed clients update to the live version. Windows clients do this themselves from version 1.1.0 on.</p>
 <?php foreach ($clients as $c): ?>
 <section class="panel"><h2><?= e(PLATFORMS[$c['platform']]) ?></h2>
-  <?php if ($c['platform'] === 'android' && !setting_on('android_self_update')): ?><p>Phones are not told about new versions, because this is switched off in the settings.</p><?php endif ?>
+  <?php if (!setting_on($c['platform'] . '_self_update')): ?><p><?= $c['platform'] === 'android' ? 'Phones' : 'Installed clients' ?> are not told about new versions, because this is switched off in the settings.</p><?php endif ?>
   <?php versions_table($c); upload_form($c); ?>
 </section>
 <?php endforeach;

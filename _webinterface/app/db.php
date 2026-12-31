@@ -201,6 +201,7 @@ const SF_DEFAULTS = [
     'logo' => '',
     'site_url' => '',
     'trust_proxy' => '0',
+    'force_https' => '0',
     'noindex' => '0',
     // Who may see what
     'site_public' => '1',
@@ -212,6 +213,7 @@ const SF_DEFAULTS = [
     'api_windows' => '1',
     'api_android' => '1',
     'android_self_update' => '1',
+    'windows_self_update' => '1',
     'internal_title' => 'This store is internal',
     'internal_text' => 'The software offered here is reserved for members. Sign in to continue.',
     // Home page
@@ -221,7 +223,7 @@ const SF_DEFAULTS = [
     'hero_image' => '',
     'windows_title' => 'Suitefish for Windows',
     'windows_text' => "Browse the catalog, install software with one click and keep it up to date from your own library.\n\nUnpack the ZIP to a folder of your choice and start **suitefish.exe**.",
-    'windows_requirements' => 'Windows 10 (64-bit) or newer, .NET 8 Desktop Runtime',
+    'windows_requirements' => 'Windows 10 (64-bit) or newer, .NET 8 Desktop Runtime or newer',
     'windows_image' => '',
     'android_title' => 'Suitefish for Android',
     'android_text' => "Search the catalog, install apps and see at a glance which ones have an update.\n\nOpen the download on your phone and allow installs from this source when Android asks.",

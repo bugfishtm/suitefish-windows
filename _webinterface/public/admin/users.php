@@ -6,6 +6,10 @@ require __DIR__ . '/../../app/bootstrap.php';
 $me = require_role('admin');
 
 handle_post(function (string $do) use ($me): void {
+    // Someone who only got hold of an open session must not be able to add or take over accounts.
+    if (in_array($do, ['create', 'save', 'password', 'reset_2fa', 'delete'], true)) {
+        confirm_password($me);
+    }
     if ($do === 'create') {
         $name = check_username(post('username', 64));
         $role = isset(ROLES[post('role')]) ? post('role') : 'member';
@@ -34,7 +38,6 @@ handle_post(function (string $do) use ($me): void {
             audit('Password reset', $u['username']);
             break;
         case 'reset_2fa':
-            confirm_password($me);
             db_run("UPDATE users SET totp_enabled = 0, totp_secret = '', totp_last_step = 0 WHERE id = ?", [$u['id']]);
             db_run('DELETE FROM recovery_codes WHERE user_id = ?', [$u['id']]);
             bump_epoch((int) $u['id']);
@@ -58,7 +61,9 @@ $roleSelect = function (string $current, string $id): string {
     }
     return $out . '</select>';
 };
+$confirm = fn (string $id): string => '<label for="' . $id . '">Your own password</label><input id="' . $id . '" type="password" name="current_password" required autocomplete="current-password">';
 admin_header('Users', 'users');
+?><p class="sub">Every change here needs your own password.</p><?php
 foreach (db_all('SELECT * FROM users ORDER BY username') as $u): $id = (int) $u['id']; ?>
 <details class="panel user"><summary><strong><?= e($u['username']) ?></strong> <span class="tag"><?= e(strtok(ROLES[$u['role']], ':')) ?></span>
   <?= $u['totp_enabled'] ? '<span class="tag live">2FA on</span>' : '<span class="tag">2FA off</span>' ?><?= $u['active'] ? '' : ' <span class="tag bad">Blocked</span>' ?>
@@ -66,14 +71,15 @@ foreach (db_all('SELECT * FROM users ORDER BY username') as $u): $id = (int) $u[
   <?php if ($id === (int) $me['id']): ?><p>This is you. Change it under <a href="<?= e(url('admin/account.php')) ?>">My account</a>.</p><?php else: ?>
   <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="do" value="save"><input type="hidden" name="user_id" value="<?= $id ?>">
     <label for="role-<?= $id ?>">Role</label><?= $roleSelect($u['role'], 'role-' . $id) ?>
-    <label class="check"><input type="checkbox" name="active" value="1"<?= $u['active'] ? ' checked' : '' ?>> May sign in</label><button class="btn small">Save</button></form>
+    <label class="check"><input type="checkbox" name="active" value="1"<?= $u['active'] ? ' checked' : '' ?>> May sign in</label><?= $confirm('cp-save-' . $id) ?><button class="btn small">Save</button></form>
   <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="do" value="password"><input type="hidden" name="user_id" value="<?= $id ?>">
-    <label for="pw-<?= $id ?>">New password</label><input id="pw-<?= $id ?>" type="password" name="password" required minlength="<?= PASSWORD_MIN ?>" autocomplete="new-password"><button class="btn small quiet">Set password</button></form>
+    <label for="pw-<?= $id ?>">New password</label><input id="pw-<?= $id ?>" type="password" name="password" required minlength="<?= PASSWORD_MIN ?>" autocomplete="new-password"><?= $confirm('cp-pw-' . $id) ?><button class="btn small quiet">Set password</button></form>
   <?php if ($u['totp_enabled']): ?>
   <form method="post" class="row" data-confirm="Remove two-factor authentication for <?= e($u['username']) ?>?"><?= csrf_field() ?><input type="hidden" name="do" value="reset_2fa"><input type="hidden" name="user_id" value="<?= $id ?>">
-    <label for="cp-<?= $id ?>">Your own password</label><input id="cp-<?= $id ?>" type="password" name="current_password" required autocomplete="current-password"><button class="btn small quiet">Remove 2FA</button></form>
+    <?= $confirm('cp-2fa-' . $id) ?><button class="btn small quiet">Remove 2FA</button></form>
   <?php endif ?>
-  <?= action_form('delete', 'Delete user', ['user_id' => $id], 'Delete the user ' . $u['username'] . '? This cannot be undone.', 'danger') ?>
+  <form method="post" class="row" data-confirm="Delete the user <?= e($u['username']) ?>? This cannot be undone."><?= csrf_field() ?><input type="hidden" name="do" value="delete"><input type="hidden" name="user_id" value="<?= $id ?>">
+    <?= $confirm('cp-del-' . $id) ?><button class="btn small danger">Delete user</button></form>
   <?php endif ?>
 </details>
 <?php endforeach ?>
@@ -82,7 +88,8 @@ foreach (db_all('SELECT * FROM users ORDER BY username') as $u): $id = (int) $u[
     <div class="cols"><?= field('Username', 'username', post('username', 64), ['required' => true, 'autocomplete' => 'off']) ?>
       <div class="field"><label for="new-role">Role</label><?= $roleSelect(post('role') ?: 'member', 'new-role') ?></div>
       <?= field('Password', 'password', '', ['type' => 'password', 'required' => true, 'minlength' => PASSWORD_MIN, 'autocomplete' => 'new-password']) ?>
-      <?= field('Repeat password', 'password2', '', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password']) ?></div>
+      <?= field('Repeat password', 'password2', '', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password']) ?>
+      <?= field('Your own password', 'current_password', '', ['type' => 'password', 'required' => true, 'autocomplete' => 'current-password']) ?></div>
     <p><button class="btn">Add user</button></p></form>
 </section>
 <?php admin_footer();

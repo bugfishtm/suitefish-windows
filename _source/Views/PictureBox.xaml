@@ -1,0 +1,24 @@
+<UserControl x:Class="suitefish.Views.PictureBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal" Focusable="False">
+    <!-- The picture of a software, or the logo of Suitefish if it has none. -->
+    <Border Background="{StaticResource Raised}" CornerRadius="8">
+        <Grid>
+            <Image Source="/suitefish;component/Images/suitefish_logo_alpha.png" Margin="6" Opacity="0.75" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image.Style>
+                    <Style TargetType="Image">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasPicture}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Image.Style>
+            </Image>
+            <Border CornerRadius="8" Visibility="{Binding HasPicture, Converter={StaticResource IfTrue}, FallbackValue=Collapsed}">
+                <Border.Background>
+                    <ImageBrush ImageSource="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border.Background>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

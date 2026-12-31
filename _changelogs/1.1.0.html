@@ -1,0 +1,15 @@
+<p><strong>Version 1.1.0</strong></p>
+<p><strong>Please update by hand once:</strong> Older versions cannot update themselves. Close Suitefish and copy the files of this release over the old ones. Your settings and installed software stay. From now on Suitefish updates itself.</p>
+<p><strong>New:</strong> Suitefish has a new, modern window with pictures of the software, search, categories and details with website and "what is new". It adapts to the window size and to high display scaling.</p>
+<p><strong>New:</strong> Suitefish updates itself with one click, or automatically at the start if you switch that on. The new version is checked first (https, SHA-256, test start). If something is wrong, the installed version stays as it was.</p>
+<p><strong>New:</strong> Update all software at once, progress with a cancel button, open the folder of a software, and a library that also works offline. Names and descriptions appear in your language if the server offers them.</p>
+<p><strong>New:</strong> Starting Suitefish a second time brings the open window to the front.</p>
+<p><strong>Security:</strong> Packages can no longer write files outside of their own folder, and names sent by a server are checked before they are used. Downloads that do not match the size or SHA-256 given by the server are refused. Suitefish warns about servers without https. Oversized texts and pictures of a server can no longer block it.</p>
+<p><strong>Security:</strong> Outdated libraries were removed, among them SQLite from 2016. Suitefish now uses the SQLite that comes with Windows and is kept current by Windows Update.</p>
+<p><strong>Fixed:</strong> An update that is interrupted, even by a power failure, no longer leaves a half replaced software behind.</p>
+<p><strong>Fixed:</strong> Unexpected answers of a server or a slow connection no longer crash Suitefish or let it wait forever.</p>
+<p><strong>Fixed:</strong> Two Windows users who use the same Suitefish folder at the same time no longer disturb each other.</p>
+<p><strong>Fixed:</strong> Suitefish no longer says that it is up to date when the update server could not be reached.</p>
+<p><strong>Fixed:</strong> Software with write-protected files can be deleted, software that cannot be started shows the reason, and refreshing twice no longer shows entries twice.</p>
+<p><strong>Fixed:</strong> Versions such as 1.2 and 1.2.0 count as the same version, and author and license are no longer cut off at a slash.</p>
+<p><strong>Web interface 1.2.0:</strong> Announces size and SHA-256 of all Windows downloads, so that Suitefish can check them and update itself. Updates also work if the website is internal, and can be switched off in the settings. Translations and categories now reach the Windows app. The version of an uploaded Windows client is read from suitefish.exe and no longer from another program in the package.</p>

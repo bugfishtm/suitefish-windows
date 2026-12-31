@@ -24,17 +24,21 @@ This repository holds the full source code, build assets and release artifacts f
 
 ## ✨ Features
 
-- **Store tab** — browse the remote catalog and view each module's identifier, name, description, version, author and license.
-- **Library tab** — see which modules are installed locally, compare the installed version against the latest, update in place and launch their executables.
-- **Download & install** — fetch ZIP packages from the store server and extract them into managed local application folders.
-- **Update checks** — compare the running client against the update server and detect newer versions of installed modules.
+- **Store** — browse the remote catalog with pictures, search it, filter it by category, and see details such as description, version, author, license, website and what is new.
+- **Library** — see which modules are installed locally, start them, update one or all of them, open their folder, or delete them. Works offline, too.
+- **Download & install** — fetch ZIP packages from the store server, with progress and a cancel button, and extract them into managed local application folders. If anything goes wrong, the installed version stays as it was.
+- **Updates itself** — the app installs new versions of itself with one click, or automatically if you switch that on in the settings. A download is only used if it came over https and its SHA-256 is right, and a new version that does not start is not installed.
+- **Checked downloads** — software from servers that publish a SHA-256 is refused if the file does not match it.
 - **Custom servers** — use the default `suitefish.com` store and update servers or connect to your own; each server is configured independently.
-- **Privacy-friendly** — local SQLite-backed settings, no ads, no in-app tracking; risk and privacy notices shown on start.
-- **Settings** — switch the store and update servers, change the interface language, and choose the tray-on-close behaviour at any time.
+- **Privacy-friendly** — local SQLite-backed settings, no ads, no in-app tracking.
+- **Settings** — switch the store and update servers, change the interface language, and choose automatic updates and the tray-on-close behaviour at any time.
 
 ## 🌐 Web interface: run your own server
 
-The [`_webinterface`](./_webinterface) folder contains a PHP website that turns your own web space into a Suitefish server. You upload Windows software in its admin area, and the app then lists, installs and updates it from there, without any change to the app. The same server also works for the [Suitefish Android app](https://github.com/bugfishtm/suitefish-android). Visitors get a public home page with the downloads of both apps and lists of your software; every part of it can be customized, switched off, or made internal. Sign-in supports two-factor authentication, which you can require for everyone. It needs PHP 8.1 or newer and no database server. See the [web interface README](./_webinterface/README.md) for installation.
+> [!IMPORTANT]
+> The web interface will later move to the repository [bugfishtm/suitefish-cms](https://github.com/bugfishtm/suitefish-cms). Until then you find it here, in the [_webinterface](./_webinterface) folder. After the move, new versions will only appear there. Servers that are already running are not affected.
+
+The [`_webinterface`](./_webinterface) folder contains a PHP website that turns your own web space into a Suitefish server. You upload Windows software in its admin area, and the app then lists, installs and updates it from there, without any change to the app. It also hands out new versions of the app itself. The same server also works for the [Suitefish Android app](https://github.com/bugfishtm/suitefish-android). Visitors get a public home page with the downloads of both apps and lists of your software; every part of it can be customized, switched off, or made internal. Sign-in supports two-factor authentication, which you can require for everyone. It needs PHP 8.1 or newer and no database server. See the [web interface README](./_webinterface/README.md) for installation.
 
 ## 🚀 Building from source
 
@@ -45,10 +49,14 @@ cd _source
 dotnet build -c Release   # or open suitefish.sln in Visual Studio
 ```
 
-The release build is written to `_source/bin/Release/net8.0-windows/`. Note that the build is **framework-dependent** by default — the target machine needs the .NET 8 Desktop Runtime installed to run it.
+The release build is written to `_source/bin/Release/net8.0-windows/`. Note that the build is **framework-dependent** by default — the target machine needs the .NET Desktop Runtime 8 or newer installed to run it.
 
 - **Minimum Windows:** 10 (64-bit) · **Target framework:** .NET 8 (net8.0-windows)
-- **Language:** C# · **Build system:** .NET SDK / MSBuild (Windows Forms)
+- **Language:** C# · **Build system:** .NET SDK / MSBuild (WPF)
+
+### Updating from 1.0.x
+
+Versions before 1.1.0 cannot update themselves. Close Suitefish, unpack the new release and copy its files over the old ones once. Your settings (`settings.db`) and installed software (`sf-apps`) stay where they are. From then on Suitefish updates itself.
 
 ## ❓ Support Channels
 
@@ -68,6 +76,7 @@ This table provides an overview of key files and folders related to the reposito
 | [.github/CODE_OF_CONDUCT.md](./.github/CODE_OF_CONDUCT.md) | Community guidelines for participation. |
 | .gitattributes | Git configuration file for repository attributes (dev use). |
 | .gitignore | Git configuration file for ignored files/folders (dev use). |
+| [_skill](./_skill) | Instructions for AI assistants (and people): how to pack software for the Suitefish store, with a template and scripts that check, pack and test it. |
 | [_source](./_source) | The Visual Studio / .NET project — full app source code. |
 | [_releases](./_releases) | Published release artifacts (Windows builds). |
 | [_changelogs](./_changelogs) | Per-version changelog files. |
@@ -91,13 +100,10 @@ The app is built on the following open-source libraries, which are bundled into 
 
 | Component | Used for | License |
 |----|----|----|
-| [SQLite](https://www.sqlite.org/) | Embedded database engine | Public Domain |
-| [System.Data.SQLite](https://system.data.sqlite.org/) | ADO.NET data provider for SQLite | Public Domain |
-| [Entity Framework 6](https://github.com/dotnet/ef6) | Data access / ORM | Apache-2.0 |
-| [System.Data.SqlClient](https://github.com/dotnet/corefx) | SQL data access | MIT |
-| [System.IO.FileSystem.AccessControl](https://github.com/dotnet/runtime) | File-system access-control (ACL) support | MIT |
+| [Microsoft.Data.Sqlite](https://github.com/dotnet/dotnet) | ADO.NET data provider for SQLite | MIT |
+| [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Connects the data provider to SQLite | Apache-2.0 |
 
-Additional runtime libraries are provided by the shared .NET 8 Desktop Runtime and are **not** redistributed with the build.
+The [SQLite](https://www.sqlite.org/) database engine itself (public domain) is the one that comes with Windows, so Windows Update keeps it current. Additional runtime libraries are provided by the shared .NET Desktop Runtime. Both are **not** redistributed with the build. Versions before 1.1.0 used other libraries; their licenses are in the same folder.
 
 ## 📜 License Information
 

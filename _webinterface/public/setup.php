@@ -12,12 +12,25 @@ if ((int) db_value('SELECT COUNT(*) FROM users') > 0) {
 }
 session_boot(true);
 $keyFile = SF_DATA . '/setup-key.txt';
-if (!is_file($keyFile)) {
-    file_put_contents($keyFile, bin2hex(random_bytes(12)) . "\n", LOCK_EX);
+$readKey = fn (): string => trim((string) @file_get_contents($keyFile));
+// An empty or damaged key file (full disk, for example) must never count as a key.
+$validKey = fn (string $key): bool => preg_match('/^[a-f0-9]{24}$/D', $key) === 1;
+if (!$validKey($readKey())) {
+    $tmp = $keyFile . '.' . bin2hex(random_bytes(6));
+    file_put_contents($tmp, bin2hex(random_bytes(12)) . "\n");
+    // Two first visitors at once: the last file wins, and only that one is valid.
+    if ($validKey(trim((string) @file_get_contents($tmp)))) {
+        rename($tmp, $keyFile);
+    }
+    @unlink($tmp);
 }
-handle_post(function () use ($keyFile): void {
+handle_post(function () use ($keyFile, $readKey, $validKey): void {
     throttle(['setup|' . ip_key() => 10]);
-    if (!hash_equals(trim((string) file_get_contents($keyFile)), post('key', 64))) {
+    $key = $readKey();
+    if (!$validKey($key)) {
+        throw new UserError('The server could not write data/setup-key.txt. Is the data folder writable, and is there enough free space?');
+    }
+    if (!hash_equals($key, post('key', 64))) {
         throw new UserError('The setup key is wrong. It is in the file data/setup-key.txt on the server.');
     }
     $name = check_username(post('username', 64));

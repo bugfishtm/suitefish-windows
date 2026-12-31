@@ -18,7 +18,7 @@ foreach (['pdo_sqlite', 'zip', 'openssl'] as $ext) {
     }
 }
 
-const SF_WEB_VERSION = '1.1.0';
+const SF_WEB_VERSION = '1.2.0';
 define('SF_ROOT', dirname(__DIR__));
 define('SF_DATA', rtrim((string) (getenv('SF_DATA_DIR') ?: SF_ROOT . '/data'), '/\\'));
 
@@ -56,6 +56,9 @@ foreach (['', '/files', '/media', '/tmp', '/sessions'] as $dir) {
 }
 
 if (!defined('SF_API')) {
+    if (!defined('SF_ANY_SCHEME')) {
+        force_https();
+    }
     send_security_headers();
     session_boot(false);
     // First start: nobody can sign in yet, so everything leads to the setup page.

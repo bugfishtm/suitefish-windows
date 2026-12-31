@@ -314,7 +314,7 @@ function upload_form(array $item): void
     $title = $client ? 'Upload the latest version' : 'Upload a new version';
     echo '<h3>' . $title . '</h3><form method="post" enctype="multipart/form-data" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="upload"><input type="hidden" name="item_id" value="' . (int) $item['id'] . '">'
         . package_field($win ? 'ZIP file' : 'ZIP or APK file', $win ? '.zip' : '.zip,.apk', match (true) {
-            $win && $client => 'The ZIP with suitefish.exe, for example portable_1.0.1_win64.zip.',
+            $win && $client => 'The ZIP with suitefish.exe, for example portable_1.1.0_win64.zip.',
             $win => 'The module ZIP, for example ' . $item['ident'] . '-1.1.zip, or any other ZIP of the software.',
             $client => 'The APK, or a ZIP that contains it.',
             default => 'The module ZIP, or just the APK.',

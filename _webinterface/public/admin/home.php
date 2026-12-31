@@ -19,10 +19,13 @@ handle_post(function (string $do) use ($toggles, $texts, $images): void {
     foreach ($texts as $k) {
         $new[$k] = post($k, 5000);
     }
+    $old = [];
     foreach ($images as $k) {
-        $new[$k] = image_from_form($k, setting($k));
+        $old[$k] = setting($k);
     }
-    settings_save($new);
+    $pictures = images_from_form($old);
+    settings_save($new + $pictures);
+    drop_replaced($old, $pictures);
     audit('Home page changed');
     flash('The home page was saved.');
     redirect('admin/home.php');
@@ -40,7 +43,7 @@ admin_header('Home page', 'home');
   </section>
   <?php foreach (PLATFORMS as $p => $label): ?>
   <section class="panel stack"><h2><?= e($label) ?> section</h2>
-    <?= toggle('Show this section', 'home_' . $p, setting_on('home_' . $p), 'Off also blocks the public download of this client.') ?>
+    <?= toggle('Show this section', 'home_' . $p, setting_on('home_' . $p), 'Off removes this client from the website. Installed clients still get updates, as long as that is on in the settings.') ?>
     <?= field('Heading', $p . '_title', setting($p . '_title')) ?>
     <?= field('Text', $p . '_text', setting($p . '_text'), ['rows' => 5, 'hint' => $format]) ?>
     <?= field('Requirements', $p . '_requirements', setting($p . '_requirements')) ?>

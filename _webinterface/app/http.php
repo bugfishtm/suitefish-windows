@@ -33,13 +33,36 @@ function is_post(): bool
 
 // ---- URLs -------------------------------------------------------------------
 
-function is_https(): bool
+function is_https(?bool $trustProxy = null): bool
 {
     if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
         return true;
     }
-    return setting_on('trust_proxy')
+    return ($trustProxy ?? setting_on('trust_proxy'))
         && strtolower(trim(explode(',', $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')[0])) === 'https';
+}
+
+/**
+ * "Always use https": sends visitors who came over http to https, and tells
+ * browsers to use https for the next 30 days. The data and downloads for the
+ * clients are not affected.
+ */
+function force_https(): void
+{
+    if (!setting_on('force_https')) {
+        return;
+    }
+    if (is_https()) {
+        header('Strict-Transport-Security: max-age=2592000');
+        return;
+    }
+    $site = parse_url(setting('site_url'));
+    $host = ($site['scheme'] ?? '') === 'https'
+        ? $site['host'] . (isset($site['port']) ? ':' . $site['port'] : '')
+        : preg_replace('/:\d+$/', '', request_host());
+    $path = $_SERVER['REQUEST_URI'] ?? '/';
+    header('Location: https://' . $host . (str_starts_with($path, '/') ? $path : '/'), true, 302);
+    exit;
 }
 
 /**
@@ -76,17 +99,20 @@ function url(string $path = '', array $query = []): string
     return base_path() . '/' . $path . ($query ? '?' . http_build_query($query) : '');
 }
 
+/** The host the browser asked for, with its port. */
+function request_host(): string
+{
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    return preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/iD', $host) ? $host : 'localhost';
+}
+
 /** Absolute address of the public folder, without a trailing slash. */
 function site_url(): string
 {
     if (setting('site_url') !== '') {
         return setting('site_url');
     }
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    if (!preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i', $host)) {
-        $host = 'localhost';
-    }
-    return (is_https() ? 'https://' : 'http://') . $host . base_path();
+    return (is_https() ? 'https://' : 'http://') . request_host() . base_path();
 }
 
 function abs_url(string $path, array $query = []): string
@@ -139,6 +165,8 @@ function send_security_headers(): void
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: same-origin');
+    header('Cross-Origin-Opener-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
 }
 
 /** Visitors get no cookie: a session only starts for sign-in, or if one exists. */
@@ -232,6 +260,9 @@ function send_file(string $path, string $name, string $type, bool $inline = fals
     }
     header('Content-Type: ' . $type);
     header('X-Content-Type-Options: nosniff');
+    if ($inline) {
+        header("Content-Security-Policy: default-src 'none'"); // a picture never needs to load anything
+    }
     header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name) . '"');
     header('Accept-Ranges: bytes');
     header('Content-Length: ' . ($to - $from + 1));

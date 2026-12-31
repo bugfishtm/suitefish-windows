@@ -4,14 +4,16 @@
  * A Suitefish module (see module.php) already is what the clients need, so it is
  * delivered exactly as uploaded whenever that is possible.
  *
- * Rules that come from the Windows client (Interface.cs):
+ * Windows clients from 1.1.0 on need nothing special. These rules come from the
+ * older ones, which are still in use:
  *  - the ZIP must contain one folder named exactly like the identifier
  *  - that folder needs a version.php, which the client reads with two regular
  *    expressions; without it the installed software never appears in the library
  *  - "software_executable" is reduced to its file name, so only a file directly
  *    in the module folder can be started
- *  - an update deletes all subfolders except __Output, __Config, __Persistent and
- *    then copies top-level FILES only, so subfolders would be missing afterwards
+ *  - up to 1.0.1, an update deletes all subfolders except __Output, __Config,
+ *    __Persistent and then copies top-level FILES only, so subfolders would be
+ *    missing afterwards
  *
  * For the last two rules this file adds a small launcher (.cmd). It unpacks the
  * subfolders from sf-folders.zip at the first start after every install or update.
@@ -21,9 +23,12 @@ declare(strict_types=1);
 const KEPT_FOLDERS = ['__output', '__config', '__persistent'];
 const FOLDER_ARCHIVE = 'sf-folders.zip';
 
+/** Real manifests are far below this. The limit protects the memory of the server. */
+const MANIFEST_MAX = 16 * 1048576;
+
 function data_file(string $name): string
 {
-    if (!preg_match('/^[a-z0-9_]+\.[a-z0-9]+$/', $name)) {
+    if (!preg_match('/^[a-z0-9_]+\.[a-z0-9]+$/D', $name)) {
         throw new LogicException('Bad file name');
     }
     return SF_DATA . '/files/' . $name;
@@ -113,7 +118,7 @@ function zip_files(ZipArchive $zip): array
 
 // ---- version.php (the module description of the Windows client) -----------------
 
-/** Reads version.php exactly like the Windows client does. */
+/** Reads version.php exactly like Windows clients before 1.1.0 do. Newer ones understand this and more. */
 function parse_version_php(string $content): array
 {
     $out = [];
@@ -144,7 +149,7 @@ function version_value(string $key, string $value): string
     $value = preg_replace('/\$(?=[A-Za-z_{])|(?<=\{)\$/', '', $value); // no PHP variables, but "$5" stays
     $value = str_replace("';", "' ;", $value);
     if (in_array($key, ['author', 'license'], true)) {
-        $value = str_replace('/', '-', $value); // the client cuts everything before a slash
+        $value = str_replace('/', '-', $value); // clients before 1.1.0 cut everything before a slash
     }
     return $value;
 }
@@ -202,7 +207,9 @@ function inspect_windows(string $path, bool $readVersion = false): array
     $info['folders'] = array_filter($info['folders'], fn ($f) => !in_array(strtolower((string) $f), $harmless, true), ARRAY_FILTER_USE_KEY);
     // Files closest to the top are the most likely programs.
     uasort($info['executables'], fn ($a, $b) => [substr_count($a, '/'), !preg_match('/\.exe$/i', $a), $a] <=> [substr_count($b, '/'), !preg_match('/\.exe$/i', $b), $b]);
-    foreach ($readVersion ? $info['executables'] : [] as $i => $name) {
+    // A client package has other programs next to suitefish.exe, too.
+    $first = preg_grep('~(^|/)suitefish\.exe$~i', $info['executables']);
+    foreach ($readVersion ? $first + $info['executables'] : [] as $i => $name) {
         if (preg_match('/\.exe$/i', $name) && ($in = $zip->getStream($zip->getNameIndex($i)))) {
             $info['file_version'] = pe_version($in);
             fclose($in);
@@ -271,12 +278,12 @@ function build_windows(string $source, string $target, array $item, string $vers
     if ($needsLauncher && ($layout === 'plain' || !preg_match('~^[A-Za-z0-9 ._/()+-]+$~', $executable))) {
         $needsLauncher = false;
         if (str_contains($executable, '/')) {
-            $notes[] = 'The client can only start programs in the top folder, so "Start" will not work for this version.';
+            $notes[] = 'Windows clients before 1.1.0 can only start programs in the top folder, so "Start" does not work there.';
         }
     }
     if ($info['folders'] && !$needsLauncher) {
-        $notes[] = 'When the Windows client updates to this version it deletes these folders and does not restore them: '
-            . implode(', ', array_slice($info['folders'], 0, 8)) . '. New installs are not affected.';
+        $notes[] = 'Windows clients up to 1.0.1 lose these folders when they update to this version: '
+            . implode(', ', array_slice($info['folders'], 0, 8)) . '. New installs and newer clients are not affected.';
     }
     if (!$info['executables']) {
         $notes[] = 'No program (.exe, .msi, .bat, .cmd) was found, so the client has nothing to start.';
@@ -434,9 +441,14 @@ function unwrap_apk(string $path, string $target): bool
             ? 'This ZIP contains ' . count($apks) . ' APK files. Upload a ZIP with exactly one, or the APK itself.'
             : 'This file is neither an Android app (APK) nor a ZIP with an APK inside.');
     }
+    if ($zip->statName($apks[0])['size'] > (int) setting('max_upload_mb') * 1048576) {
+        throw new UserError('The APK inside this ZIP is larger than ' . setting('max_upload_mb') . ' MB.');
+    }
     $in = $zip->getStream($apks[0]);
     $out = fopen($target, 'wb');
-    if (!$in || !$out || stream_copy_to_stream($in, $out) !== $zip->statName($apks[0])['size']) {
+    $size = $zip->statName($apks[0])['size'];
+    // One byte more than announced is enough to notice a ZIP that lies about its size.
+    if (!$in || !$out || stream_copy_to_stream($in, $out, $size + 1) !== $size) {
         throw new UserError('The APK inside the ZIP could not be unpacked.');
     }
     fclose($out);
@@ -447,11 +459,12 @@ function unwrap_apk(string $path, string $target): bool
 function inspect_apk(string $path): array
 {
     $zip = open_zip($path);
-    $xml = $zip->getFromName('AndroidManifest.xml');
+    $size = $zip->statName('AndroidManifest.xml')['size'] ?? 0;
+    $xml = $size <= MANIFEST_MAX ? $zip->getFromName('AndroidManifest.xml') : false;
     $zip->close();
     $info = ['package' => '', 'version' => '', 'min_sdk' => 0];
     if ($xml === false || strlen($xml) < 36) {
-        throw new UserError('This file is not an Android app: AndroidManifest.xml is missing.');
+        throw new UserError('This file is not an Android app: AndroidManifest.xml is missing or damaged.');
     }
     $u16 = fn (int $p): int => unpack('v', substr($xml, $p, 2) . "\0\0")[1];
     $u32 = fn (int $p): int => unpack('V', substr($xml, $p, 4) . "\0\0\0\0")[1];
@@ -539,32 +552,56 @@ function store_image(string $data): string
         throw new UserError('Pictures must be PNG, JPEG, WebP or GIF files, up to 8000 pixels wide.');
     }
     $name = new_file_name($ext);
-    file_put_contents(SF_DATA . '/media/' . $name, $data);
+    if (file_put_contents(SF_DATA . '/media/' . $name, $data) !== strlen($data)) {
+        @unlink(SF_DATA . '/media/' . $name);
+        throw new UserError('The server could not store the picture. Is there enough free space?');
+    }
     return $name;
+}
+
+/**
+ * The new values for several image fields, given as field => current picture.
+ * If one of them is refused, everything stays as it was. The old pictures are
+ * still there afterwards: call drop_replaced() once the new values are saved.
+ */
+function images_from_form(array $current): array
+{
+    $new = [];
+    try {
+        foreach ($current as $field => $old) {
+            $new[$field] = image_from_form($field, $old);
+        }
+    } catch (UserError $e) {
+        drop_replaced($new, $current);
+        throw $e;
+    }
+    return $new;
+}
+
+/** Deletes the pictures that are only in $before, not in $after. */
+function drop_replaced(array $before, array $after): void
+{
+    foreach (array_diff($before, $after) as $name) {
+        drop_image($name);
+    }
 }
 
 /** The new value for an image setting: upload, removal, or the old picture. */
 function image_from_form(string $field, string $old): string
 {
     $file = $_FILES[$field] ?? null;
-    $new = $old;
     if ($file && !is_array($file['error']) && $file['error'] !== UPLOAD_ERR_NO_FILE) {
         if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 8 * 1048576) {
             throw new UserError('The picture could not be uploaded. The limit is 8 MB, or less if PHP is set lower.');
         }
-        $new = store_image((string) file_get_contents($file['tmp_name']));
-    } elseif (post($field . '_remove') === '1') {
-        $new = '';
+        return store_image((string) file_get_contents($file['tmp_name']));
     }
-    if ($new !== $old) {
-        drop_image($old);
-    }
-    return $new;
+    return post($field . '_remove') === '1' ? '' : $old;
 }
 
 function drop_image(string $name): void
 {
-    if (preg_match('/^[a-f0-9]+\.[a-z]+$/', $name)) {
+    if (preg_match('/^[a-f0-9]+\.[a-z]+$/D', $name)) {
         @unlink(SF_DATA . '/media/' . $name);
     }
 }

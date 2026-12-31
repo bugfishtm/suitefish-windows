@@ -7,7 +7,7 @@ require __DIR__ . '/../app/bootstrap.php';
 
 $types = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif'];
 $name = get('f');
-if (!preg_match('/^[a-f0-9]{24}\.(png|jpg|webp|gif)$/', $name, $m) || !is_file(SF_DATA . '/media/' . $name)) {
+if (!preg_match('/^[a-f0-9]{24}\.(png|jpg|webp|gif)$/D', $name, $m) || !is_file(SF_DATA . '/media/' . $name)) {
     http_response_code(404);
     exit;
 }

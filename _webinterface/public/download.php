@@ -2,6 +2,7 @@
 /** Delivers packages to browsers and to both clients. */
 declare(strict_types=1);
 const SF_DEPTH = 0;
+const SF_ANY_SCHEME = true; // a client that uses http must still get its files
 require __DIR__ . '/../app/bootstrap.php';
 
 $ident = get('module');

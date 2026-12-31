@@ -19,10 +19,13 @@ handle_post(function (string $do) use ($item, $win): void {
         if ($name === '') {
             throw new UserError('Enter a name.');
         }
+        $old = ['icon' => $item['icon']];
+        $pictures = images_from_form($old);
         db_run('UPDATE items SET name = ?, category = ?, description = ?, author = ?, license = ?, icon = ?, published = ?, featured = ? WHERE id = ?', [
             $name, post('category', 80), post('description', 10000), post('author', 200), post('license', 100),
-            image_from_form('icon', $item['icon']), (int) (post('published') === '1'), (int) (post('featured') === '1'), $item['id'],
+            $pictures['icon'], (int) (post('published') === '1'), (int) (post('featured') === '1'), $item['id'],
         ]);
+        drop_replaced($old, $pictures);
         // The Windows library shows the details from inside the package, so they must match.
         $new = find_item((int) $item['id']);
         $v = db_row('SELECT * FROM versions WHERE item_id = ? AND live = 1', [$item['id']]);
@@ -80,7 +83,7 @@ admin_header($item['name'], $item['platform']);
   </form>
 </section>
 <section class="panel"><h2>Translations</h2>
-  <p>For the website<?= $win ? '. The Windows client always shows the details above.' : ' and the Android app, in the language of the visitor or phone.' ?> Empty fields use the name and description above.</p>
+  <p>For the website and the <?= $win ? 'Windows client (from version 1.1.0 on)' : 'Android app' ?>, in the language of the visitor or device. Empty fields use the name and description above.</p>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="do" value="i18n">
     <?php foreach (LANGS as $code => $label): ?>
     <details><summary><?= e($label) ?><?= isset($i18n[$code]) ? ' <small>' . e(cut($i18n[$code]['name'] ?: $i18n[$code]['description'], 60)) . '</small>' : '' ?></summary>
