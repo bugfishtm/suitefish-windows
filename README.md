@@ -18,6 +18,9 @@ By default the app talks to the official `suitefish.com` catalog, but you can po
 > [!Warning]
 > Suitefish installs software from an online source outside of official app stores. Only connect to servers you fully trust. A wrong, malicious or misconfigured server can expose you to malware or data leaks — you use the app and any custom server entirely at your own risk.
 
+> [!NOTE]
+> Releases from version 1.1.0 on are signed with a **self-signed certificate**, so Windows does not know the publisher and SmartScreen may show "Windows protected your PC" at the first start. Click **More info** and then **Run anyway**. If the app still does not start, right-click `suitefish.exe` and choose **Run as administrator**. Details are in the [documentation](./docs/README.md#-first-start-windows-smartscreen).
+
 This repository holds the full source code, build assets and release artifacts for the Windows app.
 
 <img src="./_screenshots/demo.png" style="max-width: 100%;">

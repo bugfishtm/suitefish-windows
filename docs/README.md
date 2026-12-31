@@ -11,6 +11,16 @@ The web interface in [`_webinterface`](../_webinterface) is the server side of S
 
 **Connect the app:** In the Windows app, open **Settings** and enter the address of your server (for example `https://store.example.com`) as both **Software Store Server** and **Client Update Server**.
 
+## 🔑 First start: Windows SmartScreen
+
+From version 1.1.0 on, the releases of the Windows app are signed with a **self-signed certificate** (publisher `Bugfish`), not with one from a certificate authority that Windows trusts. Windows therefore does not know the publisher, and SmartScreen may stop the first start with "Windows protected your PC". This is expected. Older versions are not signed at all; the same steps apply to them.
+
+1. Make sure that you downloaded the release from the [official repository](https://github.com/bugfishtm/suitefish-windows).
+2. Start `suitefish.exe`. When the message appears, click **More info** and then **Run anyway**.
+3. If the app still does not start, right-click `suitefish.exe`, choose **Run as administrator** and confirm the question of Windows. It may show the publisher as unknown.
+
+Suitefish does not need administrator rights for normal use. If you run it as administrator, the software you start from it gets these rights, too.
+
 ## 🔄 How the Windows app updates itself
 
 From version 1.1.0 on, the app asks the Client Update Server for the live version at the start, every six hours and when you check by hand under **About**. A new version is offered in the window, or installed right at the start if **automatic updates** are switched on in the settings.
