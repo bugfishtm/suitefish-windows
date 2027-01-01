@@ -20,9 +20,9 @@
     <!-- Debug files would publish the folder names of the PC that built the release. -->
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <!-- The version is set here and nowhere else. Installed clients compare it with the update server. -->
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0</AssemblyVersion>
-    <FileVersion>1.1.0</FileVersion>
+    <Version>1.1.1</Version>
+    <AssemblyVersion>1.1.1</AssemblyVersion>
+    <FileVersion>1.1.1</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Title>Suitefish</Title>
     <Company>Bugfish Industries</Company>
