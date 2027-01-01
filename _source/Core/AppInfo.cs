@@ -8,6 +8,10 @@ internal static class AppInfo
     public const string GitHub = "https://github.com/bugfishtm/suitefish-windows";
     public const string Documentation = "https://bugfishtm.github.io/suitefish-cms/";
     public const string Releases = GitHub + "/releases";
+    public const string Developer = "https://bugfish.eu";
+    public const string DeveloperGitHub = "https://github.com/bugfishtm";
+    public const string Discord = "https://discord.com/invite/xCj7AEMmye";
+    public const string Donate = "https://bugfish.eu/donate";
 
     /// <summary>Version of the running program, as set in suitefish.csproj.</summary>
     public static readonly string Version = typeof(AppInfo).Assembly.GetName().Version!.ToString(3);

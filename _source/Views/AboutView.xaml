@@ -29,6 +29,40 @@
                             <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="UpdateStatus"/>
                         </DockPanel>
                     </Border>
+                    <!-- Tag is the address that a button opens. -->
+                    <Border Background="{StaticResource Panel}" CornerRadius="8" Padding="20,18" Margin="0,0,0,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border Width="56" Height="56" CornerRadius="28" Background="{StaticResource AccentSoft}" Margin="0,2,18,0" VerticalAlignment="Top">
+                                <TextBlock Style="{StaticResource Icon}" FontSize="26" Foreground="{StaticResource Accent}" Text="&#xEBE8;"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource Quiet}" Text="{c:Tr developer}"/>
+                                <TextBlock Style="{StaticResource Heading}" Text="Bugfish" AutomationProperties.HeadingLevel="Level2"/>
+                                <TextBlock Text="{c:Tr developer_text}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,12"/>
+                                <WrapPanel Margin="0,0,0,-8">
+                                    <Button Content="bugfish.eu" Tag="{x:Static c:AppInfo.Developer}" ToolTip="{x:Static c:AppInfo.Developer}" Margin="0,0,8,8" Click="Link_Click" AutomationProperties.AutomationId="DeveloperWebsite"/>
+                                    <Button Content="GitHub" Tag="{x:Static c:AppInfo.DeveloperGitHub}" ToolTip="{x:Static c:AppInfo.DeveloperGitHub}" Margin="0,0,8,8" Click="Link_Click" AutomationProperties.AutomationId="DeveloperGitHub"/>
+                                    <Button Content="Discord" Tag="{x:Static c:AppInfo.Discord}" ToolTip="{x:Static c:AppInfo.Discord}" Margin="0,0,8,8" Click="Link_Click" AutomationProperties.AutomationId="Discord"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Background="{StaticResource Panel}" CornerRadius="8" Padding="20,18" Margin="0,0,0,14">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Tag="{x:Static c:AppInfo.Donate}" ToolTip="{x:Static c:AppInfo.Donate}" Margin="20,0,0,0" VerticalAlignment="Center" Click="Link_Click"
+                                    AutomationProperties.Name="{c:Tr donate}" AutomationProperties.AutomationId="Donate">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xEB52;" Margin="0,1,8,0"/>
+                                    <TextBlock Text="{c:Tr donate}"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Heading}" Text="{c:Tr donate_title}" AutomationProperties.HeadingLevel="Level2"/>
+                                <TextBlock Text="{c:Tr donate_text}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <Border Background="{StaticResource Panel}" CornerRadius="8" Padding="20,14">
                         <StackPanel>
                             <TextBlock Text="{c:Tr website}" Style="{StaticResource Quiet}" Margin="0,4,0,0"/>

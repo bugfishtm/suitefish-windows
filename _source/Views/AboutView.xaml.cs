@@ -26,5 +26,10 @@ internal sealed partial class AboutView : UserControl
 
     private void Check_Click(object sender, RoutedEventArgs e) => CheckRequested?.Invoke();
 
-    private void Link_Click(object sender, RoutedEventArgs e) => LinkRequested?.Invoke((string)((Button)sender).Content);
+    /// <summary>Opens the address in the tag of the button, or the one it shows.</summary>
+    private void Link_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        LinkRequested?.Invoke((string)(button.Tag ?? button.Content));
+    }
 }
